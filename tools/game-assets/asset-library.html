@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' file:; media-src 'self' file:; base-uri 'none'">
+<title>BA 桌宠 · 素材图鉴</title>
+<style>
+:root{font-family:"Microsoft YaHei UI","PingFang SC",system-ui,sans-serif;color:#1f3853;background:#eef5fa;--blue:#006998;--line:#d6e5ee;--muted:#536f85}
+*{box-sizing:border-box}
+body{margin:0;font-size:14px}
+header{background:linear-gradient(116deg,#fff 0%,#f9fdff 64%,#d2f3ff);border-bottom:1px solid #bed8eb}
+main,.wrap{max-width:1380px;padding:0 3.5%;margin:auto}
+.banner{display:flex;align-items:center;justify-content:space-between;gap:15px;padding:23px 0 17px}
+h1,h2,h3,p{margin:0}
+h1{font-size:26px;letter-spacing:1px;line-height:1.45}
+h1:before,h2:before{content:"";display:inline-block;height:1em;width:5px;transform:skew(-12deg);background:#15b9e9;margin-right:10px;vertical-align:-.1em}
+h2{font-size:17px;margin-bottom:12px}
+h3{font-size:15px}
+p{line-height:1.75}
+small,.soft{font-size:13px;color:var(--muted);line-height:1.65}
+a,button{color:var(--blue);font:inherit}
+a{overflow-wrap:anywhere;text-underline-offset:3px}
+button,select,input,.link{font:inherit;border:1px solid #c6dbe8;border-radius:7px;background:#fff;color:#255069;padding:9px 13px;min-height:37px;min-width:0}
+button,select,.link{cursor:pointer}
+button:hover,.link:hover{background:#e5f6ff}
+:focus-visible{outline:3px solid #08a6d6;outline-offset:2px}
+nav,.links,.tags,.pager,.tools,.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.links a{text-decoration:none}
+nav{gap:4px}
+nav button{background:transparent;border:0;border-bottom:3px solid transparent;border-radius:6px 6px 0 0;font-weight:600;padding:11px 16px}
+nav button[aria-pressed="true"]{border-color:#00addb;background:#d9f3fd;color:#005e91}
+.tools{margin:18px 0 13px}
+input{flex:1;min-width:210px}
+[hidden]{display:none!important}
+#status{margin-right:auto}
+#results{padding-bottom:14px}
+#pager{justify-content:center;margin-bottom:25px}
+#pager:empty{display:none}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px}
+.cards button,.panel,.tile,.line,details{border:1px solid var(--line);background:white;border-radius:11px;box-shadow:0 2px 5px #264e6e06;padding:17px;min-width:0;overflow-wrap:anywhere}
+.cards button{text-align:left;padding:15px 17px;border-top:3px solid #66ccec}
+.cards button:hover,.tile:hover{border-color:#7bc7e6}
+.big{display:block;color:#163f64;font-size:29px;font-weight:720;font-variant-numeric:tabular-nums;margin:6px 0 1px}
+.columns{display:grid;grid-template-columns:1.1fr 1fr;gap:14px;margin:14px 0}
+.panel+.panel{margin-top:14px}
+.columns>.panel{margin-top:0}
+.panel p+p{margin-top:8px}
+.bar{display:grid;grid-template-columns:7em 1fr 40px;align-items:center;gap:7px;margin:9px 0}
+.bar b,.count{text-align:right;font-variant-numeric:tabular-nums}
+meter{width:100%;height:16px}
+meter::-webkit-meter-bar{background:#e8f1f5;border:0}
+meter::-webkit-meter-optimum-value{background:#40b4d9}
+.tags{gap:5px;margin:10px 0}
+.pill{display:inline-block;background:#eaf4fb;border-radius:5px;padding:3px 8px;color:#265579;font-size:12px}
+.good{background:#def6f0;color:#146553}
+.warn{background:#fff2d9;color:#8e510c}
+.row{gap:13px;flex-wrap:nowrap}
+.row>div{min-width:0}.row small{display:block}
+.row img{width:68px;height:68px;border-radius:9px;object-fit:contain;background:#ecf6fd}
+.tile{display:flex;flex-direction:column;gap:8px}
+.tile .links{margin-top:auto}
+.tile .tags{margin:2px 0}
+.tile small{display:block;overflow-wrap:anywhere}
+.tile .image{display:block;width:100%;height:132px;object-fit:contain;background:#f4f9fc;border-radius:8px}
+.tile .crop{background:#e9f0f7;max-width:100%;margin:auto;display:block}
+.tile .graphic{height:115px;display:flex;align-items:center;justify-content:center}
+.tile .graphic img{height:100%;max-width:100%;object-fit:contain}
+.tile audio{width:100%;height:36px}
+table{width:100%;border-collapse:collapse;text-align:left;font-size:13px}
+th{color:#49657b;background:#f1f8fc}
+td,th{vertical-align:top;padding:10px;border-bottom:1px solid #e4edf3}
+tr:last-child td{border:0}
+td{overflow-wrap:anywhere}
+.scroll{overflow:auto;background:white;border-radius:8px}
+.scroll table{min-width:580px}
+summary{cursor:pointer;font-weight:600}
+details{margin-bottom:8px}
+details[open]>summary{margin-bottom:12px}
+code{font:13px/1.6 Consolas,monospace;overflow-wrap:anywhere}
+.wrapcode{display:block;white-space:normal}
+.panel .links,.panel .scroll{margin-top:10px}
+.hint{background:#e1f3fb;border-radius:8px;padding:10px 14px;margin-bottom:13px;line-height:1.7}
+.inline{padding:0;min-height:22px;color:#00729f;border:0;background:none;text-align:left;text-decoration:underline;text-underline-offset:3px}
+dialog{border:none;width:min(900px,94vw);max-height:89vh;padding:22px;border-radius:14px;color:inherit}
+dialog::backdrop{background:#0c294467}
+#close{float:right}
+#detail .tags{margin:12px 0}
+#detail .card{display:block;max-width:100%;max-height:240px;margin:14px auto}
+#detail .scroll{margin:14px 0}
+#detail h2{margin-top:18px}
+footer{font-size:12px;color:#516e83;border-top:1px solid var(--line);margin-bottom:20px;padding-top:12px}
+@media(max-width:780px){.banner{align-items:start;flex-direction:column}.columns{grid-template-columns:1fr}.cards{grid-template-columns:1fr 1fr}.cards button{padding:10px}nav button{padding:9px}.tools>*{max-width:100%}.big{font-size:24px}.panel{padding:14px}dialog{padding:15px}h1{font-size:23px}main,.wrap{padding-inline:14px}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<div class="banner"><div><h1>BA 桌宠 · 素材图鉴</h1><small id="version"></small></div><div class="links" id="galleries"></div></div>
+<nav id="nav" aria-label="素材类别"></nav>
+</div></header>
+<main>
+<div class="tools" id="tools"><input id="q" type="search" autocomplete="off" aria-label="搜索"><select id="group" aria-label="分类"></select><select id="extra" aria-label="条件"></select><button id="clear">重置</button></div>
+<div class="tools"><span id="status" class="soft" aria-live="polite"></span><button id="csv">导出当前结果 CSV</button></div>
+<div id="results"></div><div id="pager" class="pager"></div>
+<footer>文件链接指向本机项目。统计以生成清单时的文件为准，历史截图仅供参考。动作覆盖、角色换装和文件数量分别计算。</footer>
+</main>
+<dialog id="dialog"><button id="close" autofocus>关闭</button><div id="detail"></div></dialog>
+<script>
+const d=/*ASSET_DATA*/null;
+const {summary:s,models,actions,furniture,lines,events,fx,raw}=d;
+const $=id=>document.getElementById(id);
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num=n=>n?.toLocaleString('zh-CN')??'—';
+const mib=n=>(n/1048576).toFixed(1)+' MiB';
+const local=file=>'../../'+file.split('/').map(encodeURIComponent).join('/');
+const link=(file,label)=>file?'<a target="_blank" rel="noopener" href="'+esc(local(file))+'">'+esc(label)+'</a>':'';
+const pill=(x,kind='')=>'<span class="pill '+kind+'">'+esc(x)+'</span>';
+const code=x=>'<code>'+esc(x)+'</code>';
+const table=(head,rows)=>'<div class="scroll"><table><thead><tr>'+head.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+const panel=(title,body)=>'<section class="panel"><h2>'+esc(title)+'</h2>'+body+'</section>';
+const hint=t=>'<p class="hint">'+esc(t)+'</p>';
+const jump=(to,label,query='')=>'<button class="inline" data-to="'+esc(to)+'" data-query="'+esc(query)+'">'+esc(label)+'</button>';
+const view=(id,label)=>'<button class="inline" data-id="'+esc(id)+'">'+esc(label)+'</button>';
+const unique=values=>[...new Set(values)];
+const counts=(list,fn)=>Object.entries(Object.groupBy(list,fn)).map(([k,v])=>[k,v.length]);
+const nmatch=(rows,fn)=>rows.filter(fn).length;
+const trackCount=type=>fx.reduce((total,e)=>total+e.tracks.filter(t=>t.category.startsWith(type)).length,0);
+const eventNames={pet:'摸头',welcome:'问候',idle:'挂机',interact:'点击',pickup:'抱起',furniture:'家具'};
+const language={jp:'日语',cn:'中文'};
+const daily={idle:'待机',walk:'行走',pickup:'抱起',reaction:'咖啡厅互动',down:'倒地',start:'胜利开始',end:'胜利结束'};
+const kind={student:'学生模型',voice:'语音',furniture:'家具'};
+const available=fx.filter(e=>e.status!=='no-local-combat-data');
+const multi=furniture.filter(f=>f.capacity>1);
+const featureCounts=Object.entries(daily).map(([key,label])=>[label,nmatch(models,m=>m.selected[key])]);
+const duo=d.hasDuel?nmatch(models,m=>m.fight==='可对战'):null;
+const groups={Walls:'墙面',Tables:'桌台',Floor:'地面',Decor:'摆件',Lights:'照明',Games:'娱乐',Seats:'座椅',Plants:'绿植',Beds:'床铺'};
+const list=(items,fn)=>items.map(fn).join('');
+function overview(){
+ const tiles=[
+  ['students','学生模型',models.length,s.students+' 个角色或换装'],
+  ['actions','学生动画记录',actions.length,num(s.positive)+' 条时长大于零'],
+  ['furniture','可摆放家具',furniture.length,s.roles+' 组学生专属互动'],
+  ['voices','语音文件',s.voiceFiles,num(nmatch(lines,x=>x.language==='jp'))+' 日语 · '+num(nmatch(lines,x=>x.language==='cn'))+' 中文'],
+  ['fx','战斗导出记录',fx.length?available.length:'—',fx.length?'共 '+fx.length+' 组 · 含缺依赖项':'未载入战斗导出']
+ ];
+ const cards='<div class="cards">'+list(tiles,([tab,name,value,text])=>'<button data-to="'+tab+'">'+name+'<span class="big">'+num(value)+'</span><small>'+text+'</small></button>')+'</div>';
+ const bars=featureCounts.concat([['EX 主动作',nmatch(models,m=>m.ex)],...(d.hasDuel?[['可对战',duo]]:[]),['动态嘴型',nmatch(models,m=>m.mouth==='animated-atlas')]]).map(([name,n])=>'<div class="bar"><span>'+name+'</span><meter min="0" max="'+models.length+'" value="'+n+'"></meter><b>'+n+'</b></div>').join('');
+ return cards+'<div class="columns">'+
+ panel('动作覆盖 · 按模型数',bars+'<p class="soft">日常动作采用桌宠选择规则。起身由倒地片段倒放生成。EX 主动作按名称识别，实际对战仍用普通攻击。</p>')+
+ panel('互动与配套资源','<p>学生采用古书馆处理的身体模型。'+s.avatars+' 张头像按角色或换装共用。'+nmatch(models,m=>m.halo==='separate')+' 款独立光环，另有头饰合并和外补光环。</p>'+
+ '<p>有日常语音的角色或换装共 '+unique(lines.map(l=>l.id)).length+' 个。'+events.length+' 个邀约复用日常录音。三语字幕覆盖中文 '+num(nmatch(lines,l=>l.zh))+' 条、日文 '+num(nmatch(lines,l=>l.ja))+' 条、英文 '+num(nmatch(lines,l=>l.en))+' 条。没有英语配音。</p>'+
+ '<p>'+s.furniturePaired+' 件家具可专属互动，'+multi.length+' 件支持指定多人组合。家具模型自带 '+s.furnitureClips+' 段动画。</p>'+
+ '<p>'+list(counts(d.graphics,g=>g.type),([n,v])=>pill(n+' '+v)+' ')+'</p><p>另外有 '+d.references.length+' 个早期光环 OBJ 和 '+s.locales+' 项界面词条。图集区域与整图分开统计。</p>')+'</div>'+
+ panel('多人家具 · 指定搭配',table(['家具','座位','适配学生'],multi.map(f=>[jump('furniture',f.name,f.id),f.capacity,f.matches.filter(m=>m.active).map(m=>view(m.id,m.name)).join('　')])))+
+ '<div class="columns">'+panel('按需下载目录',table(['分类','包数','压缩','展开'],s.bankSummary.map(p=>[kind[p.kind],p.packs,mib(p.bytes),mib(p.expanded)]))+'<p class="soft">来自资源包索引，不包含程序体积，也不表示已缓存压缩包。</p>')+
+ panel('解包与适配','<p>'+(fx.length?'按对象编号去重，共 '+num(d.particles)+' 个粒子系统、'+num(d.textures)+' 个纹理对象。'+nmatch(fx,e=>e.status==='no-local-combat-data')+' 组未匹配到数据。':'当前未载入开发版对战记录。')+'</p><p>'+ (fx.some(e=>e.runtime)?'响（应援团）的普通炮弹本体已接入本地对战。技能时间轴、粒子参数和贴图仍需适配。':'')+'</p><div class="links">'+jump('fx','查看战斗记录')+jump('gaps','查看待补项')+'</div>')+'</div>';
+}
+const refName={separate:'独立光环','embedded-hair-accessory':'光环并入头饰','supplemental-kivo-75':'外补光环'};
+const label=(m,detail=false)=>'<div class="row"><img src="'+esc(local(m.image))+'" alt="" loading="lazy"><div><h3>'+(detail?esc(m.name):view(m.id,m.name))+'</h3><small>#'+esc(m.id)+' · '+esc(m.school)+'</small><small>'+esc(m.variant||m.file.split('/').pop())+'</small></div></div>';
+const cards=(list,fn)=>'<div class="grid">'+list.map(r=>'<article class="tile">'+fn(r)+'</article>').join('')+'</div>';
+const studentTags=m=>'<div class="tags">'+list(Object.keys(daily).filter(k=>m.selected[k]&&k!=='start'&&k!=='end'),k=>pill(daily[k]))+pill(m.fight,m.fight==='可对战'?'good':'warn')+'</div>';
+const fLinks=f=>list(f.matches,r=>'<p>'+view(r.id,r.name)+' '+(r.active?pill('可互动','good'):pill(r.reason,'warn'))+'<br>'+list(r.names,c=>'<code class="wrapcode">'+esc(c)+'</code>')+'</p>');
+function showStudent(id){
+ const m=models.find(m=>m.id===id), e=fx.find(e=>e.modelIds.includes(id));
+ const info=[refName[m.halo]||m.halo,m.mouth==='animated-atlas'?'动态嘴型':'保留原脸',m.meshes+' 个网格',m.materials+' 个材质',m.images+' 个内嵌图像',mib(m.bytes)];
+ $('detail').innerHTML=label(m,true)+studentTags(m)+'<p>'+info.map(esc).join(' · ')+'</p>'+
+ '<p>模型 '+esc(m.id)+'　存档 '+esc(m.studentId)+'　古书馆 '+esc(m.kivoId)+'</p>'+code(m.file)+
+ (m.card?'<a target="_blank" rel="noopener" href="'+local(m.card)+'"><img class="card" src="'+local(m.card)+'" alt="实机预览卡"></a>':'')+
+ (m.review?'<small>历史实机预览 '+esc(m.review.version)+' · '+(m.review.same?'与已验收模型哈希一致':'与当前验收记录不同')+' · '+esc(m.review.errors?.join(' / ')||'无采样警报')+'</small>':'')+
+ '<div class="links">'+link(m.file,'GLB 文件')+link(m.art,'旧立绘')+jump('voices','日语 '+m.jp+' · 中文 '+m.cn,'@'+m.studentId)+jump('events','邀约 '+m.invites,'@'+m.studentId)+
+ (e?jump('fx','战斗归档','#'+id):'')+'</div>'+
+ (m.weapon?hint('武器蒙皮异常 · '+m.weapon.join('、')):'')+
+ (m.links.length?'<h2>家具配对</h2>'+list(m.links,l=>'<p>'+jump('furniture',l.furnitureName,l.furnitureId)+'　'+esc(l.reason||'可互动')+'</p>'):'')+
+ '<h2>模型动画 · '+m.clips+'</h2>'+actionTable(actions.filter(c=>c.id===id),false);
+ $('dialog').showModal();$('dialog').scrollTop=0;
+}
+function actionTable(rows,owner=true){
+ return table([...(owner?['学生']:[]),'分类','动画名','秒','桌宠匹配'],rows.map(c=>[...(owner?[view(c.id,c.student+' #'+c.id)]:[]),c.category,code(c.name),c.duration?c.duration.toFixed(3):pill('0','warn'),esc(c.used.join('、')||'—')]));
+}
+function furnitureCard(f){
+ return '<div class="row"><a target="_blank" rel="noopener" href="'+local(f.image)+'"><img loading="lazy" src="'+local(f.image)+'" alt=""></a><div><h3>'+esc(f.name)+'</h3><small>'+esc(f.label===f.name?groups[f.category]:f.label)+' · '+f.clips.length+' 段家具动画</small></div></div>'+
+ code(f.prefab)+'<div class="tags">'+pill(f.capacity?f.capacity+' 人专属互动':'可摆放',f.capacity?'good':'')+pill(mib(f.bytes))+'</div>'+fLinks(f)+
+ (f.clips.length?'<details><summary>家具动画</summary>'+list(f.clips,c=>'<p>'+code(c.name)+'　'+c.duration.toFixed(2)+' 秒</p>')+'</details>':'')+
+ (f.missing.length?pill('目录多记 '+f.missing.join('、'),'warn'):'')+'<div class="links">'+link(f.file,'GLB 文件')+link(f.image,'预览图')+'</div>';
+}
+function fxCard(e){
+ const tracks=list(e.tracks,t=>'<h3>'+esc(t.name)+'</h3>'+table(['轨道片段','起点 / 秒','时长 / 秒','绑定'],t.clips.map(([n,start,span,bone])=>[code(n),Number(start).toFixed(3),Number(span).toFixed(3),esc(bone||'—')])));
+ return '<details><summary>'+e.students.map(esc).join('、')+' · '+esc(e.group)+'　'+pill(e.status==='no-local-combat-data'?'未匹配到数据':'依赖未齐','warn')+
+ (e.runtime?pill('已接入普通炮弹本体','good'):'')+'　'+e.prefabs+' 预制体 / '+e.particles+' 粒子 / '+e.textures+' 纹理引用 / '+e.timelines+' 时间轴</summary>'+
+ '<p>材质引用可解析的粒子渲染器 '+e.renderersWithMaterials+' / '+e.renderers+'。该组缺 '+e.missingReferences+' 个引用。'+link(e.archive,'打开归档')+'</p>'+
+ (e.archive?'':'<p>本地未载入归档，以上为报告记录。</p>')+tracks+
+ (e.names.length?'<h3>预制体名称</h3>'+list(e.names,n=>'<code class="wrapcode">'+esc(n)+'</code>'):'')+
+ (e.missingAssets.length?'<h3>缺少的依赖</h3>'+list(e.missingAssets,n=>'<code class="wrapcode">'+esc(n)+'</code>'):'')+'</details>';
+}
+function graphic(g){
+ const [x,y,w,h]=g.rect||[],scale=Math.min(1,235/w,107/h);
+ return '<div class="graphic">'+(g.rect?'<div class="crop" role="img" aria-label="图集局部" style="width:'+w*scale+'px;height:'+h*scale+'px;background-image:url('+local(g.image)+');background-size:'+2048*scale+'px auto;background-position:-'+x*scale+'px -'+y*scale+'px"></div>':'<img loading="lazy" alt="" src="'+local(g.image)+'">')+'</div><h3>'+esc(g.name)+'</h3><small>'+esc(g.type)+' · '+link(g.image,g.key||g.image.split('/').pop())+'</small>';
+}
+function rawSummary(){
+ if(!raw)return hint('未指定原始资源工作目录。');
+ const c=raw.conversions;
+ return panel('本地 Unity 解包区','<p>模型与家具 '+num(raw.modelBundles)+' 包，UI '+num(raw.uiBundles)+' 包，按文件名去重共 '+num(raw.groups)+' 包。模型和家具索引含 '+num(raw.types.AnimationClip)+' 个动画对象、'+num(raw.types.Mesh)+' 个网格、'+num(raw.types.Material)+' 个材质、'+num(raw.types.Texture2D)+' 个纹理对象、'+num(raw.types.AudioClip)+' 个音频对象和 '+num(raw.types.ParticleSystem)+' 个粒子系统。</p>'+
+ '<p>早期学生转换成功 '+c[0].converted+' / '+c[0].all+' 组，家具转换成功 '+c[1].converted+' / '+c[1].all+' 组。与成品库有重叠，分开计数。</p>'+
+ '<p>UI 目录有 '+num(raw.images)+' 张图和 '+raw.fonts.length+' 个字体文件。<a target="_blank" rel="noopener" href="'+esc(raw.gallery)+'">浏览全部 UI</a></p>'+
+ '<div class="tags">'+list(raw.breakdown,([k,v])=>pill(k+' '+num(v)))+'</div>')+'<br>';
+}
+const choices=(label,items)=>[['',label],...unique(items).sort((a,b)=>a.localeCompare(b,'zh-CN')).map(x=>[x,x])];
+const schools=choices('所有学院与分组',models.map(m=>m.school));
+const modelById=new Map(models.map(m=>[m.id,m]));
+const studentById=new Map(models.map(m=>[String(m.studentId),m]));
+const alias=id=>modelById.get(id)?.aliases||'';
+const gaps=[];
+function gap(type,name,detail,id){gaps.push({type,name,detail,id});}
+for(const name of s.unavailable)gap('缺学生模型',name,'导入清单中已实装但无对应身体模型');
+for(const m of models){
+ if(m.fight==='武器待修复')gap('武器异常',m.name,m.weapon.join('、'),m.id);
+ if(!m.selected.walk)gap('未匹配行走',m.name,'日常选择器未选中行走片段',m.id);
+ if(!m.jp&&!m.cn)gap('缺日常语音',m.name,'两种配音均无条目',m.id);
+ if(m.review&&!m.review.same)gap('预览需更新',m.name,'历史卡片和验收记录的哈希不同',m.id);
+}
+for(const c of actions)if(!c.duration)gap('零时长',c.student,c.name,c.id);
+for(const f of furniture)for(const r of f.matches)if(!r.active)gap('家具互动停用',r.name,f.name+' · '+r.reason,r.id);
+for(const f of d.excluded)gap('家具未入库',f.id,f.reason==='export-failed'?'导出失败':f.reason);
+for(const e of fx)if(e.status==='no-local-combat-data')gap('未匹配战斗数据',e.students.join('、'),e.group,e.modelIds[0]);
+for(const issue of s.issues)gap('清单差异','核对文件',issue);
+const tabs={
+ home:{title:'总览',render:overview},
+ students:{title:'学生模型',rows:models,placeholder:'姓名、换装、模型编号或文件名',group:schools,
+ extra:[['','全部模型'],['fight','可对战'],['blocked','武器待修复'],['ex','有 EX 主动作'],['walk','匹配行走'],['reaction','匹配互动'],['pickup','匹配抱起'],['down','匹配倒地'],['home','有专属家具'],['silent','无日常语音']],
+ filter:(m,a,b)=>(!a||m.school===a)&&(!b||({fight:m.fight==='可对战',blocked:!!m.weapon,ex:m.ex,home:m.links.some(l=>l.active),silent:!m.jp&&!m.cn})[b]||m.selected[b]),
+ key:m=>[m.aliases,m.id,m.variant,m.file,m.kivoId,m.school],
+ csv:['id','name','studentId','kivoId','school','variant','file','bytes','meshes','materials','images','clips','selected','fight','attack','jp','cn','invites','halo','mouth'],
+ render:rows=>cards(rows,m=>label(m)+studentTags(m)+'<small>'+m.clips+' 段动画 · 日语 '+m.jp+' · 中文 '+m.cn+' · 家具 '+nmatch(m.links,r=>r.active)+'</small><div class="links">'+view(m.id,'查看全部动作')+link(m.card,'实机预览')+'</div>')},
+ actions:{title:'动作',rows:actions,placeholder:'搜学生或原始动作名，如 Cafe_Walk、Exs、Victory',group:choices('全部动作',actions.map(c=>c.category)),
+ extra:[['','所有状态'],['used','匹配到桌宠动作'],['ex','EX 主动作'],['zero','零时长'],['long','时长大于零']],
+ filter:(c,a,b)=>(!a||c.category===a)&&(!b||({used:c.used.length,zero:!c.duration,long:c.duration>0,ex:/_Exs\d*(?:_\d+)?$/i.test(c.name)})[b]),
+ key:c=>[alias(c.id),c.id,c.name,c.category,c.used.join(' ')],csv:['id','student','category','name','duration','used'],
+ render:rows=>hint('按动画名分类，包含演出、镜头和道具。点击学生名查看实机预览和同模型的其他片段。')+actionTable(rows)},
+ furniture:{title:'家具',rows:furniture,placeholder:'家具、原始编号、学生名或模型编号',group:[['','所有类别'],...Object.entries(groups)],
+ extra:[['','所有家具'],['multi','多人配套'],['active','专属互动'],['solo','仅摆放'],['clip','自带动画'],['off','有停用组合']],
+ filter:(f,a,b)=>(!a||f.category===a)&&(!b||({multi:f.capacity>1,active:f.capacity,solo:!f.capacity,clip:f.clips.length,off:f.matches.some(r=>!r.active)})[b]),
+ key:f=>[f.name,f.label,f.id,f.prefab,...f.matches.flatMap(r=>[r.id,alias(r.id),...r.names]),...f.clips.map(x=>x.name)],
+ csv:['id','name','label','category','file','capacity','matches','clips','bytes','missing'],
+ render:rows=>cards(rows,furnitureCard)},
+ voices:{title:'语音与字幕',rows:lines,placeholder:'学生名、中文台词、日文、英文或语音编号',
+ group:[['','所有配音'],...Object.entries(language)],extra:[['','所有用途'],...Object.entries(eventNames),['noEN','缺英文字幕'],['noJA','缺日文字幕']],
+ filter:(l,a,b)=>(!a||a===l.language)&&(!b||(b==='noEN'?!l.en:b==='noJA'?!l.ja:l.events.includes(b))),
+ key:l=>[l.student,studentById.get(String(l.id))?.aliases,l.key,l.zh,l.ja,l.en],csv:['id','student','language','key','events','file','zh','ja','en'],
+ render:rows=>cards(rows,l=>'<h3>'+esc(l.student)+'　'+pill(language[l.language])+'</h3><small>'+esc(l.key)+'</small><p>'+esc(l.zh)+'</p><small lang="ja">'+esc(l.ja||'缺日文字幕')+'</small><small lang="en">'+esc(l.en||'缺英文字幕')+'</small><div class="tags">'+l.events.map(k=>pill(eventNames[k]||k)).join('')+'</div><audio preload="none" controls src="'+esc(local(l.file))+'"></audio>')},
+ events:{title:'主动邀约',rows:events,placeholder:'学生、事件或对应语音名',group:choices('所有邀约',events.map(e=>e.label)),
+ filter:(e,a)=>!a||e.label===a,key:e=>[e.student,e.label,e.prompt,...e.jp,...(e.cn||[])],csv:['id','student','label','prompt','jp','cn'],
+ render:rows=>table(['学生','邀约','等待提示','日语 · 邀请 / 回应','中文 · 邀请 / 回应'], rows.map(e=>[esc(e.student),esc(e.label),esc(e.prompt),...['jp','cn'].map(k=>e[k]?e[k].map(key=>key?jump('voices',key,key):'静候点击').join('<br>'):'—')]))},
+ images:{title:'图像',rows:d.graphics,placeholder:'名称、原图路径或控件名',group:choices('所有图像',d.graphics.map(g=>g.type)),
+ filter:(g,a)=>!a||a===g.type,key:g=>[g.type,g.name,g.image,g.key],csv:['type','name','image','key','rect'],render:rows=>cards(rows,graphic)},
+ halos:{title:'旁置光环',rows:d.references,placeholder:'学生名、OBJ 文件名',key:h=>[h.name,h.file],csv:['name','file','textures'],
+ render:rows=>hint('早期存档保留的独立文件，和学生 GLB 里的光环分开计数。')+table(['学生','光环模型','贴图'],rows.map(r=>[esc(r.name),link(r.file,r.file),r.textures.map(t=>link(t,t.split('/').pop())).join('<br>')]))},
+ fx:{title:'战斗特效',rows:fx,placeholder:'学生、预制体、时间轴、缺失依赖',group:[['','全部记录'],['some','有战斗数据'],['none','未匹配数据'],['ex','有 EX 时间轴'],['public','有普通技能时间轴'],['active','已接入炮弹']],
+ filter:(e,a)=>!a||({some:e.status!=='no-local-combat-data',none:e.status==='no-local-combat-data',ex:e.tracks.some(t=>t.category.startsWith('Ex')),public:e.tracks.some(t=>t.category.startsWith('Public')),active:e.runtime})[a],
+ key:e=>[e.group,...e.students,...e.modelIds,...e.names,...e.missingAssets,...e.tracks.flatMap(t=>[t.name,...t.clips.flatMap(c=>[c[0],c[3]])])],
+ csv:['group','modelIds','students','status','prefabs','particles','textures','timelines','renderersWithMaterials','missingReferences','missingAssets','runtime'],
+ render:rows=>hint((fx.some(e=>e.archive)?'已读取 '+num(fx.reduce((n,e)=>n+e.names.length,0))+' 个预制体名，EX 时间轴 '+trackCount('Ex')+' 条、普通技能 '+trackCount('Public')+' 条、普攻 '+trackCount('NormalAttack')+' 条。':'未加载本地战斗归档。')+'展开查看绑定和缺失资源。各组纹理可重复引用。')+list(rows,fxCard)},
+ gaps:{title:'缺口',rows:gaps,group:choices('全部类型',gaps.map(g=>g.type)),placeholder:'搜缺口、文件或学生名',filter:(g,a)=>!a||a===g.type,key:g=>[g.type,g.name,g.id,g.detail],csv:['id','type','name','detail'],
+ render:rows=>hint('本页列出已知例外。另有 '+available.length+' 组战斗导出含未解析依赖，详见战斗特效。旧图像索引有 '+s.oldMissing+' 项在当前目录未找到，未计入现有素材。')+table(['类别','对象','说明'],rows.map(g=>[pill(g.type,'warn'),g.id?view(g.id,g.name+' #'+g.id):esc(g.name),code(g.detail)]))},
+ raw:{title:'原始解包',rows:raw?.rawClips||[],placeholder:'原始动画对象名或 Unity 包名',key:r=>[r.name,r.bundle],csv:['name','bundle'],
+ render:rows=>rawSummary()+table(['原始动画对象','来源包'],rows.map(r=>[code(r.name),code(r.bundle)]))}
+};
+let active='home',result=[],page=0, timer;
+const perPage=30;
+const options=items=>list(items||[],([key,label])=>'<option value="'+esc(key)+'">'+esc(label)+'</option>');
+function render(){
+ const t=tabs[active],a=$('group').value,b=$('extra').value,q=$('q').value.trim().toLowerCase();
+ result=t.rows?.filter(r=>{
+   if(t.filter&&!t.filter(r,a,b))return false;
+   if(!q)return true;
+   if(/^@\d+$/.test(q))return String(r.id)===q.slice(1);
+   if(/^#\d+$/.test(q))return (r.modelIds||[r.id]).includes(q.slice(1));
+   return t.key(r).join(' ').toLowerCase().includes(q);
+ })||[];
+ const from=page*perPage,n=Math.ceil(result.length/perPage);
+ $('results').innerHTML=(result.length||!t.rows||!t.rows.length)?t.render(result.slice(from,from+perPage)):hint('没有符合条件的记录，可更换关键词或重置筛选。');
+ $('status').textContent=t.rows?'找到 '+num(result.length)+' / '+num(t.rows.length)+' 条'+(n>1?'　·　第 '+(page+1)+' / '+n+' 页':''):'本机工作区　/　已核对学生和家具 GLB、语音文件及目录记录';
+ $('pager').innerHTML=n>1?list([[0,'首页'],[page-1,'上一页'],[page+1,'下一页'],[n-1,'末页']].filter(([i])=>i>=0&&i<n&&i!==page),([i,t])=>'<button data-page="'+i+'">'+t+'</button>'):'';
+ $('csv').hidden=!result.length;
+}
+function activate(tab,query=''){
+ clearTimeout(timer);active=tab;page=0;const t=tabs[tab];
+ if($('dialog').open)$('dialog').close();
+ $('nav').innerHTML=list(Object.entries(tabs),([key,item])=>'<button data-to="'+key+'" aria-pressed="'+(key===tab)+'">'+item.title+'</button>');
+ $('tools').hidden=!t.rows;$('q').value=query;$('q').placeholder=t.placeholder||'';
+ for(const k of ['group','extra']){$(k).innerHTML=options(t[k]);$(k).hidden=!t[k];}
+ render();scrollTo(0,0);
+}
+function csv(){
+ const cols=tabs[active].csv;
+ const cell=value=>{
+   let v=typeof value==='object'?JSON.stringify(value):String(value??'');
+   if(/^[=+@\-\t\r]/.test(v))v="'"+v;
+   return '"'+v.replaceAll('"','""')+'"';
+ };
+ const text=[cols.join(','),...result.map(r=>cols.map(c=>cell(r[c])).join(','))].join('\r\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff',text],{type:'text/csv;charset=utf-8'}));a.download='BA-'+tabs[active].title+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+$('close').onclick=()=>$('dialog').close();
+$('clear').onclick=()=>activate(active);
+$('q').oninput=()=>{clearTimeout(timer);page=0;timer=setTimeout(render,100)};
+$('extra').onchange=$('group').onchange=()=>{page=0;render()};
+$('csv').onclick=csv;
+document.addEventListener('click',e=>{
+ const el=e.target.closest('button');if(!el)return;
+ if(el.dataset.to)activate(el.dataset.to,el.dataset.query||'');
+ if(el.dataset.id)showStudent(el.dataset.id);
+ if(el.dataset.page){page=Number(el.dataset.page);render();scrollTo(0,0)}
+});
+document.addEventListener('play',e=>{for(const media of document.querySelectorAll('audio'))if(media!==e.target)media.pause()},true);
+$('version').textContent='本地素材清单　/　项目版本 '+s.version;
+$('galleries').innerHTML=list(d.galleries,([url,name])=>'<a class="link" href="'+esc(url)+'" target="_blank" rel="noopener">'+esc(name)+' ↗</a>');
+activate('home');
+</script>
+</body>
+</html>
