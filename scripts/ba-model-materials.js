@@ -333,6 +333,7 @@ export function prepareAnimations(root, clips) {
 export function prepareImportedHaloAnimations(root, clips) {
   const profiles = [
     ['Ako_Original_Halo', [0, .010550185106694698, -.002013659104704857]],
+    ['Momiji_Original_Halo', [0, .010049493983387947, -.0021959368605166674]],
     ['Izumi_Original_Halo', [0, .010522371158003807, -.002003817819058895]],
     ['Fuuka_Original_Halo', [0, 0, 0]],
     ['Iori_Original_Halo', [0, .010939913801848888, -.0022845780476927757]],

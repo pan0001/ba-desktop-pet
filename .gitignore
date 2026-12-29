@@ -3,6 +3,7 @@ dist/
 .tools/
 test-results/
 assets/game-staging/
+assets/combat/particles/
 *.log
 native/bin/
 .env

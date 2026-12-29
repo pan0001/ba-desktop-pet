@@ -66,9 +66,20 @@ export function duelSequence(profiles, first = 0, turns) {
     if (!turn || turn.actor !== attacker || !Number.isInteger(turn.damage) || turn.damage < 1) throw Error('Invalid duel turn');
     const damage = Math.min(hp[defender], turn.damage);
     const attack = { actor: attacker, target: defender, damage, critical: turn.critical, turn: ++turnIndex };
-    if (flight) add('shot', { ...attack, duration: flight }, time + duration * .5);
+    // All visual rounds belong to one planned attack. Only the final one
+    // emits an authoritative hit, even with the renderer disabled.
+    let landing = time + duration * .5 + flight;
+    if (flight) {
+      const {kind, rounds} = p.fire || {rounds: [{phase: .5, port: 0}]};
+      if (kind === 'rail') add('charge', {actor: attacker, kind, duration: duration * rounds[0].phase});
+      for (const [i, {phase, port}] of rounds.entries()) {
+        const at = time + duration * phase;
+        add('shot', { ...attack, duration: flight, kind, port, final: i === rounds.length - 1 }, at);
+        landing = at + flight;
+      }
+    }
     hp[defender] -= damage;
-    add('hit', { ...attack, hp: [...hp], clip: profiles[defender].hit?.name, projectile: !!flight }, time + duration * .5 + flight);
+    add('hit', { ...attack, hp: [...hp], clip: profiles[defender].hit?.name, projectile: !!flight }, landing);
     time += duration+flight;
     if (!hp[defender]) {
       add('result',{winner:attacker,hp:[...hp]});

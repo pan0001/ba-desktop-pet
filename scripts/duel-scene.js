@@ -6,6 +6,9 @@ import {createToonRenderer} from './toon-renderer.js';
 import {duelClips,duelSequence} from './duel-rules.js';
 import {duelProjectileFlight, loadDuelProjectile, usesMortar} from './duel-projectiles.js';
 import {createDuelEffects} from './duel-effects.js';
+import {duelFire} from './duel-fire.js';
+import {repairDuelRig,duelHolsteredWeapon} from './duel-rig.js';
+import {loadDuelParticles} from './duel-particles.js';
 
 export async function mountDuel(container, models, {signal,onEvent,effects=true,plan}={}) {
   const scene=new THREE.Scene(),actors=[];
@@ -35,6 +38,7 @@ export async function mountDuel(container, models, {signal,onEvent,effects=true,
   }
   function pose(a,name,duration){
     const clip=a.clips.find(c=>c.name===name);if(!clip)return;
+    if (a.holsteredWeapon) a.holsteredWeapon.visible = clip !== a.profile.victory;
     a.mixer.stopAllAction();a.action=a.mixer.clipAction(clip).reset();
     a.action.setLoop(duration?THREE.LoopOnce:THREE.LoopRepeat,duration?1:Infinity);
     a.action.clampWhenFinished=true;a.action.timeScale=duration?clip.duration/duration:1;
@@ -54,28 +58,38 @@ export async function mountDuel(container, models, {signal,onEvent,effects=true,
       if(invalidWeapon)throw Error('Invalid exported weapon skinning');
       a.profile=duelClips(a.clips);
       if(!a.profile.attack||!a.profile.idle)throw Error('Unsupported duel animations');
+      repairDuelRig(models[i],a.root,a.profile);
+      a.holsteredWeapon = duelHolsteredWeapon(models[i],a.root);
       a.drift=new THREE.Group();const turn=new THREE.Group(),scale=new THREE.Group();
       scene.add(a.drift);a.drift.add(turn);turn.add(scale);scale.add(a.root);
       const initial=a.mixer.clipAction(a.profile.idle).play();a.mixer.update(0);
       const box=getModelBounds(a.root),solid=getModelBounds(a.root,null,collisionMaterial);
       const factor=2.8/Math.max(.0001,box.getSize(new THREE.Vector3()).y);
       scale.scale.setScalar(factor);scale.position.set(-box.getCenter(new THREE.Vector3()).x*factor,-(solid.isEmpty()?box:solid).min.y*factor,0);
+      // CH0214's entire scene has an offset of over 36 world units in Z.
+      if (String(models[i].id) === '308') scale.position.z = -box.getCenter(new THREE.Vector3()).z*factor;
       // Authored forward is +Z. Rotate about Y only; never tip the model or halo.
       turn.position.x=i===0?-2.5:2.5;turn.rotation.y=i===0?Math.PI/2:-Math.PI/2;
       scene.updateMatrixWorld(true);a.bone=a.root.getObjectByName('Bip001');
-      a.muzzle=a.root.getObjectByName('fire_01') || a.root.getObjectByName('Fire_01');
-      a.chest=a.root.getObjectByName('Bip001_Spine1') || a.root.getObjectByName('Bip001 Spine1');
+      const vehicle = ['221','260','276'].includes(String(models[i].id));
+      a.hitBone=(vehicle && a.root.getObjectByName('Bone_Body')) ||
+        a.root.getObjectByName('Bip001_Spine1') || a.root.getObjectByName('Bip001 Spine1');
       a.anchor=a.bone?.getWorldPosition(new THREE.Vector3())||new THREE.Vector3();initial.stop();
       // Fit once over the actual combat poses, including weapons and hair.
       // The camera and character scale never follow a changing pose in combat.
       for(const clip of new Set(Object.values(a.profile).filter(Boolean))){
+        if (a.holsteredWeapon) a.holsteredWeapon.visible = clip !== a.profile.victory;
         const action=a.mixer.clipAction(clip).reset().play();
         for(const part of [0,.25,.5,.75,1]){action.time=clip.duration*part;a.mixer.update(0);lock(a);envelope.union(getModelBounds(a.root));}
         action.stop();
       }
+      a.profile.fire = duelFire(models[i],a.root,a.mixer,a.profile.attack,a.bone,i===0?1:-1);
       pose(a,a.profile.idle.name);
-      a.profile.projectileFlight = duelProjectileFlight(models[i]);
-      if(effects) a.projectile = await loadDuelProjectile(models[i],factor,scene,signal);
+      a.profile.projectileFlight = duelProjectileFlight(models[i],a.profile.fire.kind);
+      if(effects) {
+        a.projectile = await loadDuelProjectile(models[i],factor,scene,signal);
+        a.particles = await loadDuelParticles(models[i],signal);
+      }
     }
     if (effects) sparks = createDuelEffects(scene);
     renderer=new THREE.WebGLRenderer({alpha:true,antialias:true,powerPreference:'low-power'});
@@ -91,16 +105,18 @@ export async function mountDuel(container, models, {signal,onEvent,effects=true,
     const apply=e=>{
       if(e.type==='pose')pose(actors[e.actor],e.clip,e.duration);
       if(e.type==='idle')pose(actors[e.actor],actors[e.actor].profile.idle.name);
+      if(e.type==='charge' && sparks) sparks.charge(actors[e.actor].profile.fire.ports[0],e);
       if(e.type==='shot' && sparks){
         const source=actors[e.actor],target=actors[e.target];
-        aim(source.muzzle, e.actor, muzzle);
-        aim(target.chest, e.target, chest);
+        aim(source.profile.fire.ports[e.port], e.actor, muzzle);
+        aim(target.hitBone, e.target, chest);
         source.projectile?.launch(muzzle,chest,e.at,e.duration);
-        sparks.launch(muzzle, chest, e, usesMortar(models[e.actor]), Boolean(source.projectile));
+        const arched = usesMortar(models[e.actor]) || e.kind === 'grenade';
+        sparks.launch(muzzle, chest, e, arched, Boolean(source.projectile),source.particles);
       }
       if(e.type==='hit'){
         const target = actors[e.target];
-        sparks?.hit(aim(target.chest, e.target, chest), e);
+        sparks?.hit(aim(target.hitBone, e.target, chest), e);
         if(e.clip)pose(target,e.clip,.35);
         target.hitUntil=e.at+.22;
       }

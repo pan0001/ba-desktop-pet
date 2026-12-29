@@ -2,8 +2,8 @@ import * as THREE from '../assets/vendor/three/three.module.min.js';
 
 // Timing is part of the duel, independent of visual quality and local files.
 export const usesMortar = model => String(model.id) === '281';
-export function duelProjectileFlight(model) {
-  return usesMortar(model) ? .5 : .16;
+export function duelProjectileFlight(model, kind) {
+  return usesMortar(model) ? .5 : kind === 'grenade' ? .32 : kind === 'rocket' ? .28 : .16;
 }
 
 export function projectilePosition(point, from, to, progress, arched) {
