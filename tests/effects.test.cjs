@@ -43,6 +43,11 @@ test('interaction effects stay bounded under bursts, throttle drawing, and relea
   assert.equal(harness.scheduled, 0);
   const finishedFrames = effects.diagnostics().frames;
   harness.advance(1000); assert.equal(effects.diagnostics().frames, finishedFrames);
+  assert.equal(effects.diagnostics().width, 0);
+  assert.ok(effects.burst('tap', { x: 300, y: 300 }));
+  assert.equal(effects.diagnostics().width, 700);
+  effects.clear();
+  assert.equal(effects.diagnostics().height, 0);
 });
 
 const settleImages = () => new Promise(resolve => setImmediate(resolve));

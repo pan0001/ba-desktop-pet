@@ -6,7 +6,8 @@ const reportName = executablePath ? 'emotions-packaged-report.json' : 'effects-r
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 (async () => {
   fs.mkdirSync(out, { recursive: true });
-  const env = { ...process.env, BA_PET_TEST_PROFILE: path.join(out, executablePath ? 'emotions-packaged-profile' : 'effects-profile') }; delete env.ELECTRON_RUN_AS_NODE;
+  const env = { ...process.env, BA_PET_TEST_PROFILE: fs.mkdtempSync(path.join(out, 'effects-profile-')) }; delete env.ELECTRON_RUN_AS_NODE;
+  if (executablePath) require('./resource-profile.cjs').prepareResourceProfile(env.BA_PET_TEST_PROFILE, ['212', '327']);
   const app = await electron.launch({ executablePath, args: [...(executablePath ? [] : [root]), '--test-mode', '--measure-pet'], env });
   const errors = [], results = [];
   app.on('window', page => {
@@ -174,9 +175,11 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
     await page.evaluate(() => window.pet.update({ voiceEnabled: false }));
     await idle();
     results.push({ minimumAndMaximumSizes: true, idleVoiceEmotion: true });
-    await page.evaluate(() => window.pet.command('settings')); await wait(400);
-    const settings = app.windows().find(window => window.url().includes('settings.html'));
-    assert.ok(settings); assert.equal(await settings.locator('#effectsEnabled').isChecked(), true);
+    const opened = app.waitForEvent('window');
+    await page.evaluate(() => window.pet.command('settings'));
+    const settings = await opened;
+    await settings.waitForSelector('#effectsEnabled:checked', { state: 'attached' });
+    assert.equal(await settings.locator('#effectsEnabled').isChecked(), true);
     await settings.locator('#effectsEnabled').uncheck();
     await page.waitForFunction(() => !window.petCompanionTest.effects().enabled);
     results.push({ settingsToggleWorks: true });

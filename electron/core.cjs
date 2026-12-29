@@ -59,7 +59,7 @@ function assetPath(url, root) {
   if (parsed.protocol !== 'pet:' || parsed.hostname !== 'app') return null;
   let relative;
   try { relative = decodeURIComponent(parsed.pathname).replace(/^\/+/, ''); } catch { return null; }
-  if (!/^(?:assets\/|scripts\/|renderer\/|pet\.html$|furniture\.html$|settings\.html$)/.test(relative)) return null;
+  if (!/^(?:assets\/|scripts\/|renderer\/|pet\.html$|furniture\.html$|duel\.html$|settings\.html$)/.test(relative)) return null;
   const target = path.resolve(root, relative);
   const local = path.relative(root, target);
   if (local.startsWith('..') || path.isAbsolute(local) || relative.includes('\0')) return null;

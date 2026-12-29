@@ -6,9 +6,13 @@ export function createMouthMotion(texture, sample = () => null) {
   function select(cell) {
     if (cell === frame) return;
     frame = cell; changes++; age = 0;
-    const offset = mouthOffsetFrame(cell);
-    texture.offset.set((offset % 8) / 8, Math.floor(offset / 8) / 8);
-    // UV uniforms change without re-uploading the 2048px texture.
+    const grid = texture.userData?.mouthGrid;
+    if (grid) {
+      texture.offset.set((cell % 8) / grid.columns, (Math.floor(cell / 8) - 3) / grid.rows);
+    } else {
+      const offset = mouthOffsetFrame(cell);
+      texture.offset.set((offset % 8) / 8, Math.floor(offset / 8) / 8);
+    }
   }
   select(0);
   return {

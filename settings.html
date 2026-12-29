@@ -49,6 +49,26 @@
         </div>
         <p id="worldstatus" class="world-status" hidden></p>
       </section>
+      <section class="preferences" id="duel-panel"><div class="section-heading"><h2>友谊对战</h2><span>两位学生互相切磋</span></div>
+        <div class="duel-picks">
+          <div>
+            <label for="duel-left">学生一</label>
+            <select id="duel-left"></select>
+            <select id="style-left" aria-label="学生一战术"><option value="steady">稳健射击</option><option value="burst">爆发射击</option></select>
+            <small id="stats-left"></small>
+          </div>
+          <div>
+            <label for="duel-right">学生二</label>
+            <select id="duel-right"></select>
+            <select id="style-right" aria-label="学生二战术"><option value="steady">稳健射击</option><option value="burst" selected>爆发射击</option></select>
+            <small id="stats-right"></small>
+          </div>
+        </div>
+        <p class="care-caption">每天前 3 场，双方每场各得最多 2 点羁绊，计入互动上限。羁绊每升 3 级，暴击率提高 3 个百分点。</p>
+        <div class="resource-tools"><button id="duel-start" class="btn-skin-blue">开始对战</button><button id="duel-stop" class="btn-skin-white" hidden>结束对战</button>
+          <span id="duel-message" role="status" aria-live="polite"></span>
+        </div>
+      </section>
       <section class="character-section"><div class="section-heading"><h2>选择伙伴 <span id="count"></span></h2><button class="text-button" id="reset">找回桌宠 <span aria-hidden="true">↗</span></button></div>
         <p class="selection-hint">点击角色切换：蓝色在桌面陪伴，灰色已收起。最多同时选择 6 位。</p>
         <p id="student-message" role="status" aria-live="polite"></p>
@@ -115,6 +135,14 @@
           <section class="preferences care-achievements-section" aria-label="相处纪念">
             <div class="section-heading"><h2>相处纪念</h2><span id="care-achievement-count"></span></div>
             <ul id="care-achievements" class="care-list achievement-list"></ul>
+          </section>
+          <section class="preferences" id="care-duel" hidden>
+            <div class="section-heading"><h2>友谊对战</h2></div>
+            <div class="care-stats">
+              <div class="care-stat-label"><span>累计对战</span><strong id="care-duel-matches"></strong></div>
+              <div class="care-stat-label"><span>获胜场次</span><strong id="care-duel-wins"></strong></div>
+              <div class="care-stat-label"><span>今日剩余奖励场次</span><strong id="care-duel-remaining"></strong></div>
+            </div>
           </section>
           <section class="preferences care-recent-section" aria-label="最近照顾">
             <div class="section-heading"><h2>最近照顾</h2><span>把小事记下来</span></div>

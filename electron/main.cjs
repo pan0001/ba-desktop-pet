@@ -67,8 +67,8 @@ function initiative(value) {
     initiativeHold.phase = 'responding'; initiativeHold.until = Date.now() + 35000;
     return { ok: true };
   }
-  const companion = care?.snapshot(settings.characterId);
-  if (value.phase !== 'waiting' || initiativeHold || !settings.proactiveEvents || !careActive() || drag
+  const companion = care?.activity(settings.characterId);
+  if (value.phase !== 'waiting' || initiativeHold || desktopScene?.occupied('primary') || !settings.proactiveEvents || !careActive() || drag
     || world.reaction || !['idle', 'walk'].includes(world.mode) || (world.options.roaming && !world.platform) || world.options.busy || world.options.menuOpen
     || settings.furniture !== 'none' || companion?.resting || (companion?.energy ?? 100) < 25) return { ok: false };
   initiativeHold = { id: value.id, phase: 'waiting', characterId: settings.characterId, until: Date.now() + 60000 };
@@ -90,7 +90,7 @@ function flushCare() {
 function saveCare() { clearTimeout(careSaveTimer); careSaveTimer = setTimeout(flushCare, 180); }
 function careActive() { return settings.primaryEnabled !== false && geometryReady && !hidden && !suspended && !settings.paused && (petWindow?.isVisible() || desktopScene?.occupied('primary')?.phase === 'seated') && !petWindow.isMinimized(); }
 function configureWorld() {
-  const companion = care?.snapshot(settings.characterId);
+  const companion = care?.activity(settings.characterId);
   world.configure({ ...settings, roaming: settings.roaming && settings.furniture === 'none' && !initiativeHold && !companion?.resting && (companion?.energy ?? 100) > 20 });
 }
 function settleCare(seconds) {
@@ -99,8 +99,8 @@ function settleCare(seconds) {
   lastCareTick = now;
   // Discard long timer gaps (sleep or a blocked process), never credit offline time.
   const result = care.tick(settings.characterId, { active: careActive(), seconds: elapsed >= 0 && elapsed <= 60 ? elapsed : 0 });
-  desktopScene?.careTick(elapsed >= 0 && elapsed <= 60 ? elapsed : 0);
-  if (result.changed) { saveCare(); configureWorld(); publish(); }
+  const otherChanged = desktopScene?.careTick(elapsed >= 0 && elapsed <= 60 ? elapsed : 0);
+  if (result.changed || otherChanged) { saveCare(); configureWorld(); publish(); }
   if (result.event) send(petWindow, 'pet:care-event', { ...result.event, action: 'companionship', characterId: settings.characterId, care: care.snapshot(settings.characterId) });
 }
 function careAction(action, characterId = settings.characterId) {
@@ -122,16 +122,18 @@ function sendMotion(motion) {
 }
 const state = () => ({ ...settings, hidden, windowWarning, platform: process.platform, version: app.getVersion(), canvasScale: PET_CANVAS_SCALE,
   sceneSeated: desktopScene?.occupied('primary')?.phase === 'seated',
+  inDuel: Boolean(desktopScene?.duel.session?.ready && desktopScene.duel.occupied('primary')),
   desktopScene: desktopScene?.snapshot() || {students:[],furniture:[]},
   resources: resourceService?.snapshot() || null,
   canvasWidth: petExtent?.width, canvasHeight: petExtent?.height,
   measureFrames: testing && process.argv.includes('--measure-pet'), characters: localizedCharacters(), care: care?.snapshot(settings.characterId) ?? null, updates: updates?.snapshot() ?? null });
 // Settings follows the selected companion without changing any desktop actor's
 // identity, position, animation or furniture seat.
-function settingsState() {
-  const value = state(), actor = desktopScene?.currentCompanion();
+function settingsState(value = state()) {
+  const actor = desktopScene?.currentCompanion();
   if (!actor) return value;
   return { ...value, characterId: actor.characterId, settingsActorId: actor.id,
+    inDuel: Boolean(actor.id && desktopScene.duel.occupied(actor.id)),
     primaryEnabled: Boolean(actor.id), initiativeSupported: actor.id === 'primary',
     furniture: actor.id === 'primary' ? value.furniture : 'none',
     sceneSeated: actor.id ? desktopScene.occupied(actor.id)?.phase === 'seated' : false,
@@ -150,7 +152,7 @@ function settingsCareAction(action, characterId) {
 function settingsCommand(command) {
   if (!['interact', 'voice-preview', 'initiative-preview'].includes(command)) return commands(command);
   const actor = desktopScene?.currentCompanion();
-  if (!actor?.id) return;
+  if (!actor?.id || desktopScene.duel.occupied(actor.id)) return;
   if (actor.id === 'primary') return commands(command);
   if (command === 'initiative-preview') return; // Secondary actors do not run proactive events.
   if (command === 'interact') { showPet(); actor.world.interact(); }
@@ -158,7 +160,9 @@ function settingsCommand(command) {
 }
 function environment() {
   configureWorld();
-  world.environment(windowRects, screen.getAllDisplays().map(display => ({ id: display.id, ...display.workArea })));
+  const areas = screen.getAllDisplays().map(display => ({ id: display.id, ...display.workArea }));
+  world.environment(windowRects, areas);
+  desktopScene?.updateSurfaces(windowRects, areas);
 }
 function movementTick() {
   const now = Date.now(), delta = lastTick ? (now - lastTick) / 1000 : 0; lastTick = now;
@@ -190,7 +194,26 @@ function save() {
     catch (error) { console.error('Settings could not be saved:', error.message); }
   }, 180);
 }
-function publish() { send(petWindow, 'pet:state', state()); send(settingsWindow, 'pet:state', settingsState()); desktopScene?.publish(); updateTray(); }
+// Full catalogues remain available via getState() for the settings UI and QA.
+// The live desktop only needs its own models and installed revisions.
+function sceneState(value) {
+  const ids = value.kind ? value.occupants.map(entry => entry.characterId) : [value.characterId];
+  const characters = value.characters.filter(character => ids.includes(character.id));
+  const catalog = value.resources;
+  const resources = catalog && {
+    characters: Object.fromEntries(ids.map(id => [id, catalog.characters[id]])),
+    furniture: value.kind ? { [value.kind]: catalog.furniture[value.kind] } : {}
+  };
+  return { ...value, characters, resources, updates: null };
+}
+function publish() {
+  desktopScene?.duel.sync();
+  const value = state();
+  send(petWindow, 'pet:state', sceneState(value));
+  if (settingsWindow && !settingsWindow.isDestroyed()) send(settingsWindow, 'pet:state', settingsState(value));
+  desktopScene?.publish(value);
+  updateTray();
+}
 function displayArea() {
   if (Number.isFinite(settings.x) && Number.isFinite(settings.y)) return screen.getDisplayNearestPoint({ x: settings.x, y: settings.y }).workArea;
   return screen.getPrimaryDisplay().workArea;
@@ -263,6 +286,7 @@ function openSettings(section) {
   settingsWindow.on('closed', () => { settingsWindow = null; });
 }
 function commands(command) {
+  if (['interact', 'voice-preview', 'initiative-preview'].includes(command) && desktopScene?.duel.occupied('primary')) return;
   switch (command) {
     case 'settings': openSettings(); break;
     case 'hide': hidePet(); break;
@@ -287,7 +311,7 @@ function menuItems() {
     { label: '角色与设置…', click: openSettings },
     { label: updates?.data.status === 'downloaded' ? '更新已下载，重启安装…' : updates?.data.version ? `发现新版 v${updates.data.version}…` : '检查更新…', click: () => openSettings('updates') },
     { label: hidden ? '显示桌宠' : '隐藏桌宠', click: () => commands(hidden ? 'show' : 'hide') },
-    { label: '互动一下', click: () => commands('interact') },
+    { label: '互动一下', enabled: !desktopScene?.duel.occupied('primary'), click: () => commands('interact') },
     { label: companion ? `羁绊 Lv.${companion.level} · ${companion.title}` : '日常照顾', submenu: ['snack', 'gift', 'play', 'rest'].map(action => ({
       label: companion?.actions[action]?.label || action, enabled: Boolean(companion?.actions[action]?.available), click: () => careAction(action)
     })) },
@@ -321,7 +345,17 @@ function registerIPC() {
       try{return await resourceService.remove(value.section,value.id);}catch{return {ok:false,message:'资源暂时无法移除，请稍后重试'};}
     }return {ok:false};
   });
-  handle('pet:state', event => isOwn(event) ? event.sender === settingsWindow?.webContents ? settingsState() : state() : null);
+  handle('pet:state', (event, scope) => {
+    if (!isOwn(event)) return null;
+    if (event.sender === settingsWindow?.webContents) {
+      if (scope === 'care') {
+        const characterId = desktopScene.currentCompanion().characterId;
+        return { characterId, care: care.snapshot(characterId) };
+      }
+      return settingsState();
+    }
+    return scope === 'scene' ? sceneState(state()) : state();
+  });
   handle('pet:updater', async (event, action) => {
     if (!isOwn(event) || event.sender !== settingsWindow?.webContents || event.senderFrame !== event.sender.mainFrame || !updates) return null;
     if (action === 'check') return updates.check();
@@ -511,7 +545,11 @@ else {
       const testBase=testing?process.env.BA_PET_TEST_RESOURCE_BASE:null;
       resourceService=new ResourceService({root,directory:path.join(app.getPath('userData'),'resources'),catalog:JSON.parse(fs.readFileSync(resourceCatalog)),fetch:(url,options)=>net.fetch(url,options),thin:testing&&process.env.BA_PET_TEST_THIN==='1',
         ...(testBase?{baseURL:testBase,catalogURL:testBase+'resource-catalog.json'}:{})});
-      resourceService.on('state',value=>send(settingsWindow,'pet:resource-state',value));
+      resourceService.on('state', value => {
+        if (value.status !== 'downloading') return send(settingsWindow, 'pet:resource-state', value);
+        const { characters, furniture, ...progress } = value;
+        send(settingsWindow, 'pet:resource-state', progress);
+      });
       resourceService.on('installed',()=>{desktopScene?.restore();publish();});
       // A thin install starts with no visible selection. An unavailable default
       // must not occupy one of the six slots or appear merely after downloading.
@@ -552,7 +590,7 @@ else {
     petWindow.webContents.on('did-fail-load', (_event, code, description) => { if (code !== -3) console.error(description); });
     petWindow.loadURL('pet://app/pet.html');
     desktopScene = new DesktopScene({
-      settings:()=>settings, state, send, save, publish, preferences, secureWindow, commands, characters,
+      settings:()=>settings, state, sceneState, send, save, publish, preferences, secureWindow, commands, characters,
       platform:desktopPlatform, hidden:()=>hidden, suspended:()=>suspended, rects:()=>windowRects,
       cursor:()=>testCursor || screen.getCursorScreenPoint(), care:()=>care, saveCare, setPrimaryEnabled,
       resourceAvailable:(section,id)=>!resourceService||resourceService.available(section,id),

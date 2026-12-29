@@ -43,6 +43,77 @@ test('model variants share one student while another student remains isolated', 
   assert.deepEqual(Object.keys(care.serialize().students), ['1', '2']);
 });
 
+test('invalid duel results and shared student models are rejected before either record changes', () => {
+  const { care, clock } = setup();
+  care.act('aris', 'gift');
+  const before = care.serialize();
+  clock.add(86400);
+  const pair = ['aris', 'hina'];
+  for (const ids of [null, [], ['aris'], [...pair, 'hina'], ['aris', 'aris-alt'], ['missing', 'hina'], ['aris', 'missing'], Array(2)]) {
+    assert.deepEqual(care.recordDuel(ids, 0), { ok: false });
+  }
+  for (const winner of [-1, 2, NaN, 0.5, '1', true, undefined]) {
+    assert.deepEqual(care.recordDuel(pair, winner), { ok: false });
+  }
+  assert.deepEqual(care.serialize(), before);
+});
+
+test('duel rewards follow each student across models, opponents, restart and local-day changes', () => {
+  const { clock } = setup();
+  const roster = [...characters, { id: 'neru', studentId: 3 }];
+  const create = stored => new CareSystem({ characters: roster, stored, now: clock.get });
+  const care = create({ schemaVersion: 1, students: { 1: { xp: 5 } } });
+  assert.deepEqual(care.snapshot('aris').duel, { matches: 0, wins: 0, today: 0, rewardLimit: 3 });
+  for (const winner of [0, 1, 1]) {
+    assert.deepEqual(care.recordDuel(['aris', 'hina'], winner), { ok: true, gains: [2, 2] });
+  }
+  const restored = create(care.serialize());
+  assert.deepEqual(restored.recordDuel(['neru', 'aris-alt'], 1), { ok: true, gains: [2, 0] });
+  const state = restored.snapshot('aris');
+  assert.deepEqual(state.duel, { matches: 4, wins: 2, today: 4, rewardLimit: 3 });
+  assert.equal(state.recent[0].text, '赢得了友谊对战！');
+  assert.equal(state.xp, 11);
+  assert.equal(state.dailyCapRemaining, 46);
+  assert.equal(state.energy, 80);
+  assert.equal(restored.snapshot('neru').recent[0].text, '完成了友谊对战。 羁绊 +2');
+  state.duel.wins = 99;
+  assert.equal(restored.snapshot('aris-alt').duel.wins, 2);
+  clock.add(86400);
+  assert.deepEqual(restored.recordDuel(['aris', 'hina'], 0).gains, [2, 2]);
+  assert.deepEqual(restored.snapshot('hina').duel, { matches: 4, wins: 2, today: 1, rewardLimit: 3 });
+  clock.set(start);
+  restored.recordDuel(['aris', 'hina'], 1);
+  assert.equal(restored.snapshot('aris').duel.today, 2);
+});
+
+test('duels grant and log only actual gains under the daily interaction and bond level caps', () => {
+  const { care } = setup({ students: {
+    1: { xp: 74, daily: { interactionXp: 39 } }, 2: { xp: 809 }
+  } });
+  const pair = ['aris', 'hina'];
+  assert.deepEqual(care.recordDuel(pair, 0).gains, [1, 1]);
+  const state = care.snapshot('aris');
+  assert.equal(state.achievements.find(item => item.id === 'bond-three').unlocked, true);
+  assert.equal(state.recent[1].text, '赢得了友谊对战！ 羁绊 +1，升到 3 级啦！');
+  assert.equal(care.snapshot('hina').level, 10);
+  assert.deepEqual(care.recordDuel(pair, 1).gains, [0, 0]);
+  assert.equal(care.snapshot('aris').recent[0].text, '完成了友谊对战。');
+  assert.equal(care.snapshot('hina').xp, 810);
+  assert.equal(care.snapshot('aris').xp, 75);
+  assert.equal(care.snapshot('aris').dailyCapRemaining, 12);
+});
+
+test('duel saves sanitize invalid counters and merge variant allowances without multiplying matches', () => {
+  const { care } = setup({ characters: {
+    aris: { duelMatches: 7, duelWins: 2, daily: { duels: 1 } },
+    'aris-alt': { duelMatches: 5.8, duelWins: 99, daily: { duels: 3 } },
+    hina: { duelMatches: Infinity, duelWins: -1, daily: { duels: NaN } }
+  } });
+  assert.deepEqual(care.snapshot('aris').duel, { matches: 7, wins: 5, today: 3, rewardLimit: 3 });
+  assert.deepEqual(care.snapshot('hina').duel, { matches: 0, wins: 0, today: 0, rewardLimit: 3 });
+  assert.deepEqual(care.recordDuel(['aris', 'hina'], 1).gains, [0, 2]);
+});
+
 test('version-zero model saves migrate without multiplying shared progress or allowances', () => {
   const { care } = setup({ schemaVersion: 0, characters: {
     aris: { xp: 30, totalSeconds: 1200, mood: 80, daily: { snacks: 2, gifts: 1 }, cooldowns: { pet: start + 12000 } },

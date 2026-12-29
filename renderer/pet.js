@@ -50,7 +50,17 @@ const residency = createModelResidency({
     clearTimeout(welcomeTimer); voice.stop(); effects.clear();
     stage.replaceChildren(); stage.dataset.state='sleeping';
   },
-  wake() { if(current)update(current); }
+  park(value) {
+    if (!viewer || (stage.dataset.state === 'sleeping') === value) return;
+    if (value) {
+      clearTimeout(welcomeTimer);
+      voice.stop();
+      effects.clear();
+    }
+    viewer.parkForDuel(value);
+    stage.dataset.state = value ? 'sleeping' : 'ready';
+  },
+  wake() { if(current)update(current, true); }
 });
 const initiatives = createProactiveEvents({
   now: () => performance.now() + initiativeClockOffset,
@@ -127,7 +137,7 @@ function tell(text, duration = 0) {
   if (duration) noticeTimer = setTimeout(() => { notice.hidden = true; }, duration);
 }
 function syncPause() {
-  residency.setHidden(Boolean(current && (current.hidden || current.sceneSeated || suspended)));
+  residency.setHidden(Boolean(current && (current.hidden || current.sceneSeated || suspended)), current?.inDuel);
   viewer?.setPaused(Boolean(current?.paused || current?.sceneSeated || suspended));
   if (current) voice.configure({ ...current, paused: Boolean(current.paused || current.sceneSeated || suspended || current.hidden) });
   syncEffects();
@@ -187,7 +197,7 @@ function showCare(result) {
   express(({ pet: 'heart', tap: 'twinkle', assist: 'heart', idle: 'note' })[result.emote] || 'note', 2, 1900);
   if (['pet', 'interact', 'idle'].includes(result.voice)) void voice.speak(result.voice);
 }
-async function load(character) {
+async function load(character, restoring = false) {
   initiatives.cancel('character');
   const id = ++serial;
   selected = character.id;
@@ -255,10 +265,14 @@ async function load(character) {
       }
     });
     if (id !== serial) { loaded.dispose(); return; }
-    viewer = loaded; viewer.setPhysics(current.physics); viewer.setMotion(latestMotion); viewer.setFurniture(current.furniture); syncPause();
+    viewer = loaded; viewer.setPhysics(current.physics); viewer.setMotion(latestMotion); viewer.setFurniture(current.furniture);
     stage.dataset.state = 'ready'; stage.dataset.character = character.id;
-    tell('头部来回轻拂可摸头 · 按住拖动', 4500);
-    welcomeTimer = setTimeout(() => { if (id === serial && !suspended && !current.hidden && pointer === null && !latestMotion.reaction && !eventContext) void voice.speak('welcome'); }, 1400);
+    syncPause();
+    if (restoring) notice.hidden = true;
+    else {
+      tell('头部来回轻拂可摸头 · 按住拖动', 4500);
+      welcomeTimer = setTimeout(() => { if (id === serial && !suspended && !current.hidden && pointer === null && !latestMotion.reaction && !eventContext) void voice.speak('welcome'); }, 1400);
+    }
     if (current.measureFrames) window.petCompanionTest = {
       voice: () => voice.diagnostics(), speak: event => voice.speak(event, { force: true }),
       effects: () => effects.diagnostics(),
@@ -285,7 +299,7 @@ async function load(character) {
     api.hit(true);
   }
 }
-function update(state) {
+function update(state, restoring = false) {
   if (!state.actorId && state.primaryEnabled === false) state = { ...state, hidden: true };
   if (current && state.uiLocale !== current.uiLocale) { location.reload(); return; }
   if (current && (['characterId', 'size', 'paused', 'furniture', 'voiceEnabled', 'voiceLanguage', 'proactiveEvents', 'hidden'].some(key => current[key] !== state[key]) || state.care?.resting)) initiatives.cancel('settings');
@@ -299,7 +313,7 @@ function update(state) {
   const character = state.characters.find(c => c.id === state.characterId);
   const resource=state.resources?.characters[state.characterId];
   if(resource&&!resource.available){request?.abort();viewer?.dispose();viewer=null;selected=null;stage.replaceChildren();stage.dataset.state='not-installed';return;}
-  if (!residency.sleeping && character && (selected !== character.id || stage.dataset.resourceRevision !== (resource?.revision||''))) { stage.dataset.resourceRevision=resource?.revision||'';finishPointer(); load(character); }
+  if (!residency.sleeping && character && (selected !== character.id || stage.dataset.resourceRevision !== (resource?.revision||''))) { stage.dataset.resourceRevision=resource?.revision||'';finishPointer(); load(character, restoring); }
   else { viewer?.setPhysics(state.physics); viewer?.setFurniture(state.furniture); }
   voice.configure({ ...state, paused: Boolean(state.paused || state.sceneSeated || suspended || state.hidden) });
   syncPause();
@@ -333,7 +347,7 @@ function cursor({ x, y }) {
   }
 }
 function interact(point) {
-  if (!viewer) return;
+  if (!viewer || current.inDuel) return;
   if (current.paused) { tell('动画已暂停，可在右键菜单中继续。', 2000); return; }
   if (initiatives.diagnostics().phase !== 'idle') { void initiatives.respond(); return; }
   if (latestMotion.reaction?.phase === 'help') { api.command('assist'); sparkle('assist'); express('heart', 6, 1800); void voice.speak('pet'); return; }
@@ -428,14 +442,16 @@ api.onAction(action => {
   else if (action === 'suspend') { initiatives.cancel('suspend'); suspended = true; finishPointer(); syncPause(); }
   else if (action === 'resume') { suspended = false; syncPause(); }
 });
-try { initiativeCatalog = await (await fetch('assets/voices/initiatives.json')).json(); }
-catch (error) { console.warn('Invitation catalogue unavailable', error); }
 const activityTimer = setInterval(() => {
   tickInitiatives();
   if (initiatives.diagnostics().phase === 'idle') voice.tick(Boolean(viewer && pointer === null && !suspended && !current?.hidden && !latestMotion.reaction && ['idle', 'walk', 'furniture'].includes(reportedMode)));
 }, 1000);
 window.addEventListener('pagehide', () => { residency.dispose(); clearInterval(activityTimer); initiatives.cancel('closed'); clearTimeout(welcomeTimer); voice.dispose(); effects.dispose(); speechResize.disconnect(); reducedEffects.removeEventListener('change', syncPause); document.removeEventListener('visibilitychange', visibilityChanged); });
 const { localizeDocument } = await import('./localization.js');
-const initialState = await api.getState();
+const initialState = await api.getState('scene');
+if (!initialState.actorId) {
+  try { initiativeCatalog = await (await fetch('assets/voices/initiatives.json')).json(); }
+  catch (error) { console.warn('Invitation catalogue unavailable', error); }
+}
 await localizeDocument(initialState.uiLocale);
 update(initialState);

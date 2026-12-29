@@ -3,13 +3,12 @@
  * This module and every runtime dependency are local; no CDN is contacted.
  */
 import * as THREE from '../assets/vendor/three/three.module.min.js';
-import { GLTFLoader } from '../assets/vendor/three/GLTFLoader.js';
+import { parseCharacter } from './character-loader.js';
 import { OrbitControls } from '../assets/vendor/three/OrbitControls.js';
 import { prepareMaterials, prepareAnimations, attachMouth, bindHalo, setMouthFrame, MOUTH_ATLAS } from './ba-model-materials.js';
 import { createToonRenderer } from './toon-renderer.js';
 import { createSecondaryMotion } from './secondary-motion.js';
 import { collisionMaterial, referencedVertices, isCollisionHit } from './model-collision.js';
-import { FURNITURE, createDesktopFurniture } from './desktop-furniture.js';
 import { createPoseGeometry } from './pose-geometry.js';
 import { createMouthMotion } from './mouth-motion.js';
 
@@ -85,7 +84,7 @@ export function createModelAnimationPlayer(mixer, clips, onChange = () => {}, on
   let action = null, next = null, finished = false, disposed = false;
   let mode = 'idle', elapsed = 0, onceDuration = 0;
   let reactionId = null, lastReactionId = null;
-  const recovery = makeRecoveryClip(choices.down), quickRecovery = makeRecoveryClip(choices.down, true);
+  const recovery = [];
   const outgoing = [];
   const release = old => {
     old.stop();
@@ -136,7 +135,8 @@ export function createModelAnimationPlayer(mixer, clips, onChange = () => {}, on
     mode = 'recovering';
     const id = reactionId;
     const done = () => { resting(); onReaction({ id, phase: 'done' }); };
-    if (!play(quick ? quickRecovery : recovery, true, done)) done();
+    const clip = recovery[Number(quick)] ??= makeRecoveryClip(choices.down, quick);
+    if (!play(clip, true, done)) done();
   }
   return {
     start: resting,
@@ -231,7 +231,7 @@ export function bindModelInteraction(element, hitTest, activate) {
   };
 }
 
-export function releaseObject(root) {
+export function releaseObject(root, { keepImages = false } = {}) {
   const geometries = new Set();
   const materials = new Set();
   const textures = new Set();
@@ -253,17 +253,17 @@ export function releaseObject(root) {
   textures.forEach(texture => {
     texture.dispose();
     // GLTFLoader uses ImageBitmap where available; GPU disposal alone does not close it.
-    texture.source?.data?.close?.();
+    if (!keepImages) texture.source?.data?.close?.();
   });
 }
 
-async function loadLocalTexture(url,signal) {
+async function loadLocalTexture(url,signal,region = []) {
   const response = await fetch(url, {signal});
   if (!response.ok) throw new Error(`Texture request failed (${response.status}).`);
   const blob = await response.blob();
   let texture;
   if (typeof createImageBitmap === 'function') {
-    texture = new THREE.Texture(await createImageBitmap(blob, {premultiplyAlpha:'none',colorSpaceConversion:'none'}));
+    texture = new THREE.Texture(await createImageBitmap(blob, ...region, {premultiplyAlpha:'none',colorSpaceConversion:'none'}));
   } else {
     const url=URL.createObjectURL(blob);
     try { texture=await new THREE.TextureLoader().loadAsync(url); }
@@ -278,9 +278,17 @@ async function loadLocalTexture(url,signal) {
   return texture;
 }
 
-export async function loadMouthTexture(signal) {
-  const texture=await loadLocalTexture(MOUTH_ATLAS,signal);
+export async function loadMouthTexture(signal, mode) {
+  // Preserve 256px per cell. Speech uses cells 0, 1, 3, 4 and 16, while
+  // shared scenes only use the resting mouth. Keep one cell of padding.
+  const region = mode === 'desktop' ? [0, 0, 1536, 1024] : mode === 'rest' ? [0, 0, 512, 512] : [];
+  const texture=await loadLocalTexture(MOUTH_ATLAS,signal,region);
   setMouthFrame(texture);
+  if (region.length && typeof createImageBitmap === 'function') {
+    const columns = region[2] / 256, rows = region[3] / 256;
+    texture.userData.mouthGrid = { columns, rows };
+    texture.repeat.set(4 / columns, 4 / rows);
+  }
   return texture;
 }
 
@@ -336,21 +344,29 @@ async function readModel(url, signal, status) {
   const response = await fetch(url, { signal });
   if (!response.ok) throw new Error(`Model request failed (${response.status}).`);
   const total = Number(response.headers.get('content-length')) || 0;
-  if (!response.body) return response.arrayBuffer();
+  if (!response.body || !total) return response.arrayBuffer();
   const reader = response.body.getReader();
-  const chunks = [];
+  // Avoid retaining a second complete copy of every local GLB during wake.
+  // Fall back to chunks for unusually large or underreported responses.
+  const buffer = total <= 64 * 1024 * 1024 && total > 0 && Number.isSafeInteger(total) ? new Uint8Array(total) : null;
+  const chunks = buffer ? [buffer] : [];
   let loaded = 0;
   try {
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
-      chunks.push(value);
+      if (buffer && loaded + value.byteLength <= total) buffer.set(value, loaded);
+      else {
+        if (buffer && loaded < total) chunks[0] = buffer.subarray(0, loaded);
+        chunks.push(value);
+      }
       loaded += value.byteLength;
       status({ state: 'loading', loaded, total, progress: total ? loaded / total : 0 });
     }
   } finally {
     reader.releaseLock();
   }
+  if (buffer && loaded <= total) return loaded === total ? buffer.buffer : buffer.buffer.slice(0, loaded);
   const bytes = new Uint8Array(loaded);
   let offset = 0;
   chunks.forEach(chunk => { bytes.set(chunk, offset); offset += chunk.byteLength; });
@@ -399,6 +415,7 @@ export async function mount(container, model, options = {}) {
   let intersectionObserver;
   let frame = 0;
   let disposed = false;
+  let parked = false;
   let visible = true;
   let lastTime = 0;
   let paused = options.reducedMotion ?? matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -426,14 +443,14 @@ export async function mount(container, model, options = {}) {
 
   function render() {
     geometryRevision++;
-    if (!disposed && renderer && (options.desktop || !document.hidden) && visible) {
+    if (!disposed && !parked && renderer && (options.desktop || !document.hidden) && visible) {
       if(toonRenderer)toonRenderer.render();else renderer.render(scene,camera);
     }
   }
 
   function tick(time, forcedDelta = null) {
     frame = 0;
-    if (disposed || (!options.desktop && document.hidden) || !visible) return;
+    if (disposed || parked || (!options.desktop && document.hidden) || !visible) return;
     if (forcedDelta === null && options.fps && lastTime && time - lastTime < 1000 / options.fps - 1) {
       frame = requestAnimationFrame(tick); return;
     }
@@ -528,7 +545,7 @@ export async function mount(container, model, options = {}) {
     cancelAnimationFrame(frame);
     frame = 0;
     lastTime = 0;
-    if (disposed || (!options.desktop && document.hidden) || !visible) return;
+    if (disposed || parked || (!options.desktop && document.hidden) || !visible) return;
     render();
     if (!paused && clips.length) frame = requestAnimationFrame(tick);
   }
@@ -573,7 +590,7 @@ export async function mount(container, model, options = {}) {
   }
 
   function resize() {
-    if (!renderer || disposed) return;
+    if (!renderer || disposed || parked) return;
     const width = container.clientWidth;
     const height = container.clientHeight;
     if (width < 2 || height < 2) { fitted=false; return; }
@@ -587,6 +604,28 @@ export async function mount(container, model, options = {}) {
   }
 
   function fullscreenResize() { fitted=false; resize(); }
+
+  // The duel has its own renderer. Drop desktop GPU allocations immediately,
+  // but reuse decoded meshes and bitmaps on a quick return to the desktop.
+  function parkForDuel(value) {
+    if (disposed || parked === value) return;
+    parked = value;
+    if (parked) {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      renderer.domElement.remove();
+      renderer.setSize(1, 1, false);
+      toonRenderer.dispose();
+      toonRenderer = null;
+      releaseObject(root, { keepImages: true });
+      renderer.renderLists.dispose();
+    } else {
+      toonRenderer = createToonRenderer(renderer, scene, camera, scene);
+      container.append(renderer.domElement);
+      resize();
+      updateLoop();
+    }
+  }
 
   // A page-wide canvas must not trap normal page scrolling. Ctrl+wheel still zooms.
   function pageWheel(event) {
@@ -669,7 +708,7 @@ export async function mount(container, model, options = {}) {
     pin = null; grabCandidate = null; grabbedSurface = null; secondary?.setGrabbed(false);
   }
   async function setFurniture(kind) {
-    if (!FURNITURE[kind]) kind = 'none';
+    if (!kind) kind = 'none';
     if (kind === furnitureChoice) return kind !== 'none';
     furnitureChoice = kind; const serial = ++furnitureSerial;
     furnitureRequest?.abort(); furnitureRequest = new AbortController();
@@ -687,6 +726,8 @@ export async function mount(container, model, options = {}) {
     };
     if (kind === 'none') { refresh(); return false; }
     try {
+      const { createDesktopFurniture } = await import('./desktop-furniture.js');
+      if (disposed || serial !== furnitureSerial) return false;
       const prop = await createDesktopFurniture(kind, { signal: furnitureRequest.signal, characterId: model.id });
       if (disposed || serial !== furnitureSerial) { prop.dispose(); return false; }
       if (prop.animation && clips.some(clip => clip.name === prop.animation)) {
@@ -770,7 +811,7 @@ export async function mount(container, model, options = {}) {
 
     const url = new URL(model.file, document.baseURI);
     const bytes = await readModel(url, request.signal, status);
-    const gltf = await new GLTFLoader().parseAsync(bytes, new URL('.', url).href);
+    const gltf = await parseCharacter(bytes, new URL('.', url).href, options.desktop ? 'desktop' : null);
     root = gltf.scene;
     if (request.signal.aborted) throw new DOMException('Model loading cancelled.', 'AbortError');
     prepareMaterials(root);
@@ -786,7 +827,7 @@ export async function mount(container, model, options = {}) {
     }
     let mouthTexture;
     try {
-      mouthTexture=await loadMouthTexture(request.signal);
+      mouthTexture=await loadMouthTexture(request.signal, options.desktop ? 'desktop' : null);
       if (attachMouth(root,mouthTexture)) {
         mouthMotion = createMouthMotion(mouthTexture, options.sampleSpeech);
         mouthTexture=null; // The root now owns it.
@@ -813,6 +854,8 @@ export async function mount(container, model, options = {}) {
     if (box.isEmpty() || !Number.isFinite(size.length()) || size.length() === 0) throw new Error('Model has no renderable geometry.');
     const scale = 2.8 / (size.y || size.length());
     const solidBox = getModelBounds(root, null, collisionMaterial);
+    // From now on the wrapper owns the same meshes. Reuse the skin cache.
+    poseGeometry.set(wrapper, poseGeometry.get(root));
     wrapper.scale.setScalar(scale);
     wrapper.position.set(-box.getCenter(new THREE.Vector3()).x * scale, -(solidBox.isEmpty() ? box : solidBox).min.y * scale, 0);
     framingBounds = getModelBounds(wrapper);
@@ -853,6 +896,7 @@ export async function mount(container, model, options = {}) {
     status({ state: 'ready', progress: 1, animations: clips.map(clip => clip.name) });
     return {
       dispose,
+      parkForDuel,
       setAnimation,
       pickUp,
       hitTest: (x, y) => hitModel({ clientX: x, clientY: y }),

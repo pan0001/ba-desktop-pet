@@ -2,6 +2,7 @@ const LEVELS = [0, 30, 75, 135, 210, 300, 405, 525, 660, 810];
 const TITLES = ['初识', '相识', '熟悉', '亲近', '信赖', '默契', '依赖', '珍重', '知己', '形影不离'];
 const COOLDOWNS = Object.freeze({ tap: 30, pet: 20, assist: 60, snack: 45, gift: 0, play: 60, rest: 0, claim: 0 });
 const INTERACTION_CAP = 40, COMPANION_CAP = 12;
+const DUEL_REWARD_LIMIT = 3, DUEL_XP = 2;
 const MAX_CLOCK = 4102444800000, MAX_SECONDS = 3153600000;
 const ACHIEVEMENTS = [
   { id: 'first-talk', title: '初次交流', description: '第一次打招呼、摸头或帮助她。' },
@@ -35,7 +36,7 @@ const levelOf = xp => {
   while (level < LEVELS.length && xp >= LEVELS[level]) level++;
   return level;
 };
-const freshDaily = date => ({ date, seconds: 0, interactionXp: 0, companionXp: 0, snacks: 0, gifts: 0, greeted: false, petted: false, claimed: false });
+const freshDaily = date => ({ date, seconds: 0, interactionXp: 0, companionXp: 0, duels: 0, snacks: 0, gifts: 0, greeted: false, petted: false, claimed: false });
 const completedDaily = daily => daily.greeted && daily.petted && daily.seconds >= 300;
 
 class CareSystem {
@@ -75,14 +76,18 @@ class CareSystem {
 
   normalize(raw, today) {
     const daily = object(own(raw, 'daily')), cooldowns = object(own(raw, 'cooldowns'));
+    const duels = integer(own(daily, 'duels'));
+    const duelMatches = Math.max(duels, integer(own(raw, 'duelMatches')));
     const record = {
       xp: integer(own(raw, 'xp'), 0, LEVELS.at(-1)),
       mood: number(own(raw, 'mood'), 75), energy: number(own(raw, 'energy'), 80), fullness: number(own(raw, 'fullness'), 70),
       resting: own(raw, 'resting') === true,
       totalSeconds: number(own(raw, 'totalSeconds'), 0, 0, MAX_SECONDS),
       interactions: integer(own(raw, 'interactions'), 0, MAX_SECONDS), giftsTotal: integer(own(raw, 'giftsTotal'), 0, MAX_SECONDS),
+      duelMatches, duelWins: integer(own(raw, 'duelWins'), 0, duelMatches),
       daily: {
         date: validDay(own(daily, 'date')) ? own(daily, 'date') : today,
+        duels,
         seconds: number(own(daily, 'seconds'), 0, 0, 86400),
         interactionXp: integer(own(daily, 'interactionXp'), 0, INTERACTION_CAP),
         companionXp: integer(own(daily, 'companionXp'), 0, COMPANION_CAP),
@@ -120,9 +125,11 @@ class CareSystem {
       record.totalSeconds = Math.max(record.totalSeconds, other.totalSeconds);
       record.interactions = Math.max(record.interactions, other.interactions);
       record.giftsTotal = Math.max(record.giftsTotal, other.giftsTotal);
+      record.duelMatches = Math.max(record.duelMatches, other.duelMatches);
+      record.duelWins = Math.max(record.duelWins, other.duelWins);
       if (other.daily.date > record.daily.date) record.daily = { ...other.daily };
       else if (other.daily.date === record.daily.date) {
-        for (const key of ['seconds', 'interactionXp', 'companionXp', 'snacks', 'gifts']) record.daily[key] = Math.max(record.daily[key], other.daily[key]);
+        for (const key of ['seconds', 'interactionXp', 'companionXp', 'duels', 'snacks', 'gifts']) record.daily[key] = Math.max(record.daily[key], other.daily[key]);
         for (const key of ['greeted', 'petted', 'claimed']) record.daily[key] ||= other.daily[key];
       }
       for (const action of Object.keys(COOLDOWNS)) {
@@ -139,6 +146,12 @@ class CareSystem {
   record(characterId) {
     const student = this.models.get(modelKey(characterId));
     return student == null ? null : { student, value: this.students.get(student) };
+  }
+
+  // The movement and roster paths don't need the full care panel.
+  activity(characterId) {
+    const record = this.record(characterId)?.value;
+    return record ? { level: levelOf(record.xp), resting: record.resting, energy: Math.round(record.energy) } : null;
   }
 
   advance(record, time) {
@@ -195,6 +208,7 @@ class CareSystem {
       fullness: Math.round(record.fullness), fullnessLabel: record.fullness >= 85 ? '肚子饱饱' : record.fullness >= 45 ? '刚刚好' : record.fullness >= 20 ? '有点饿啦' : '想吃点心',
       resting: record.resting, totalMinutes: Math.floor(record.totalSeconds / 60), todayMinutes: Math.floor(record.daily.seconds / 60),
       dailyCapRemaining: INTERACTION_CAP + COMPANION_CAP - record.daily.interactionXp - record.daily.companionXp,
+      duel: { matches: record.duelMatches, wins: record.duelWins, today: record.daily.duels, rewardLimit: DUEL_REWARD_LIMIT },
       actions: Object.fromEntries(['snack', 'gift', 'play', 'rest', 'claim'].map(action => [action, this.actionState(record, action, time)])),
       daily: [
         { id: 'greet', label: '打个招呼', current: Number(record.daily.greeted), target: 1, complete: record.daily.greeted },
@@ -229,6 +243,36 @@ class CareSystem {
     return granted;
   }
 
+  reward(record, time, message, amount, bucket) {
+    const previousLevel = levelOf(record.xp);
+    const gained = this.grant(record, amount, bucket);
+    const level = levelOf(record.xp), levelUp = level > previousLevel;
+    if (gained) message += ` 羁绊 +${gained}`;
+    if (levelUp) message += `，升到 ${level} 级啦！`;
+    this.log(record, message, time);
+    this.unlock(record, time);
+    return { gained, message, levelUp };
+  }
+
+  recordDuel(characterIds, winnerIndex) {
+    if (!Array.isArray(characterIds) || characterIds.length !== 2 || (winnerIndex !== 0 && winnerIndex !== 1)) return { ok: false };
+    // Resolve both models before touching either save. Variants can share a student.
+    const left = this.record(characterIds[0]), right = this.record(characterIds[1]);
+    if (!left || !right || left.student === right.student) return { ok: false };
+    const time = this.readNow();
+    const gains = [left.value, right.value].map((record, index) => {
+      this.advance(record, time);
+      const won = index === winnerIndex;
+      record.duelMatches = Math.min(Number.MAX_SAFE_INTEGER, record.duelMatches + 1);
+      if (won) record.duelWins = Math.min(record.duelMatches, record.duelWins + 1);
+      record.daily.duels = Math.min(record.duelMatches, record.daily.duels + 1);
+      const amount = record.daily.duels <= DUEL_REWARD_LIMIT ? DUEL_XP : 0;
+      const message = won ? '赢得了友谊对战！' : '完成了友谊对战。';
+      return this.reward(record, time, message, amount, 'interactionXp').gained;
+    });
+    return { ok: true, gains };
+  }
+
   act(characterId, action) {
     const fail = (message, changed = false) => ({ ok: false, message, emote: null, voice: null, levelUp: false, changed });
     const entry = this.record(characterId);
@@ -238,7 +282,6 @@ class CareSystem {
     const changed = this.advance(record, time);
     const state = this.actionState(record, action, time);
     if (!state.available) return fail(state.reason, changed);
-    const previousLevel = levelOf(record.xp);
     let amount = 0, bucket = null, message = '', emote = 'tap', voice = 'interact';
     if (['tap', 'pet', 'assist'].includes(action)) {
       amount = action === 'tap' ? 2 : 3; bucket = 'interactionXp';
@@ -264,15 +307,10 @@ class CareSystem {
     } else if (action === 'claim') {
       record.daily.claimed = true; amount = 10; message = '今天的小约定都完成啦！'; emote = 'assist';
     }
-    const gained = this.grant(record, amount, bucket);
     if (COOLDOWNS[action]) record.cooldowns[action] = time + COOLDOWNS[action] * 1000;
     if (record.resting && record.energy >= 100) record.resting = false;
-    const levelUp = levelOf(record.xp) > previousLevel;
-    if (gained) message += ` 羁绊 +${gained}`;
-    if (levelUp) message += `，升到 ${levelOf(record.xp)} 级啦！`;
-    this.log(record, message, time);
-    this.unlock(record, time);
-    return { ok: true, message, emote, voice, levelUp, changed: true };
+    const result = this.reward(record, time, message, amount, bucket);
+    return { ok: true, message: result.message, emote, voice, levelUp: result.levelUp, changed: true };
   }
 
   tick(characterId, { active = false, seconds = 0 } = {}) {

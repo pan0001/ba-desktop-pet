@@ -5,7 +5,7 @@ const subscribe = (channel, callback) => {
   return () => ipcRenderer.removeListener(channel, listener);
 };
 contextBridge.exposeInMainWorld('pet', {
-  getState: () => ipcRenderer.invoke('pet:state'),
+  getState: scope => ipcRenderer.invoke('pet:state', scope),
   scene: (action, value) => ipcRenderer.invoke('pet:scene', action, value),
   resources: (action, value) => ipcRenderer.invoke('pet:resources', action, value),
   onResources: callback => subscribe('pet:resource-state', callback),

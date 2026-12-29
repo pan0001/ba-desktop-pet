@@ -4,6 +4,8 @@ import schoolCatalog from '../assets/student-schools.json' with {type:'json'};
 import { localizeDocument, locale, tr } from './localization.js';
 import { installButtonSkins } from './button-skins.js';
 import { renderReleaseNotes } from './release-notes.js';
+import {criticalChance, duelClips, duelStyle} from '../scripts/duel-rules.js';
+import duelExclusions from '../assets/duel-exclusions.json' with {type:'json'};
 installButtonSkins();
 const api = window.pet;
 let state, feedbackTimer, voiceCatalog = {};
@@ -104,6 +106,13 @@ function renderCare(care = state?.care) {
     row.setAttribute('aria-label', `${item.unlocked ? '已获得' : '未获得'}：${item.title}`);
     copy.append(title, description); row.append(marker, copy); return row;
   });
+  el('care-duel').hidden = !care.duel;
+  if (care.duel) {
+    const { matches, wins, today, rewardLimit } = care.duel;
+    el('care-duel-matches').textContent = integer(matches);
+    el('care-duel-wins').textContent = integer(wins);
+    el('care-duel-remaining').textContent = Math.max(0, rewardLimit - today);
+  }
   const recent = Array.isArray(care.recent) ? care.recent : [];
   el('care-recent-empty').hidden = recent.length > 0;
   careList('care-recent', recent, item => {
@@ -121,7 +130,7 @@ async function refreshCare() {
   const characterId = state.characterId, revision = stateRevision;
   careRefreshPending = true;
   try {
-    const next = await api.getState();
+    const next = await api.getState('care');
     if (revision !== stateRevision || activeSection !== 'care' || document.hidden || state.characterId !== characterId || next?.characterId !== characterId) return;
     state = { ...state, care: next.care }; renderCare();
   } catch { /* The next interval or published state can restore the display. */ }
@@ -214,7 +223,11 @@ function renderResources(value){
 el('resource-check').onclick=()=>api.resources('check');el('resource-cancel').onclick=()=>api.resources('cancel');
 el('resource-only-installed').onchange=list;
 el('resource-remove').onclick=async()=>{const result=await api.resources('remove',{section:'characters',id:el('resource-installed').value});if(!result?.ok)el('resource-status').textContent=result?.message||tr('资源暂时无法移除，请稍后重试');};
-api.onResources(value=>{if(state)renderResources(value);});
+api.onResources(value => {
+  if (!state) return;
+  if (value.characters) renderResources(value);
+  else if (state.resources?.revision === value.revision) renderResources({ ...state.resources, ...value });
+});
 function render(next) {
   if (reloading) return;
   if (state && next.uiLocale !== state.uiLocale) { reloadForLanguage(); return; }
@@ -232,15 +245,16 @@ function render(next) {
   el('name').textContent = shortName(c); el('variant').textContent = c.name.match(/\(([^)]*)\)$/)?.[1] || '';
   if (c.portrait) { el('portrait').src = c.portrait; el('portrait').hidden = false; } else el('portrait').hidden = true;
   el('presence').textContent = state.resources?.characters[state.characterId]?.available===false ? '请先在角色目录下载伙伴' : state.primaryEnabled === false ? '已收起，点击角色卡片可显示' : state.hidden ? '暂时休息中' : state.paused ? '安静陪伴中' : '正在桌面陪伴你';
-  el('interact').disabled = state.primaryEnabled === false;
+  el('interact').disabled = state.primaryEnabled === false || state.inDuel;
+  if (state.inDuel) el('presence').textContent = tr('对战中');
   el('size').value = state.size; el('size-label').textContent = `${state.size} px`;
   el('top').checked = state.alwaysOnTop; el('paused').checked = state.paused;
   for (const key of ['physics', 'roaming', 'windowWalking', 'effectsEnabled']) el(key).checked = state[key];
   for (const key of ['voiceEnabled', 'idleVoice', 'proactiveEvents']) el(key).checked = state[key];
   el('voiceLanguage').value = state.voiceLanguage; el('idleInterval').value = String(state.idleInterval);
   el('volume').value = Math.round(state.volume * 100); el('volume-label').textContent = `${Math.round(state.volume * 100)}%`;
-  el('voice-preview').disabled = !state.voiceEnabled || state.paused || state.primaryEnabled === false;
-  el('initiative-preview').disabled = !state.proactiveEvents || state.paused || state.hidden || state.primaryEnabled === false || state.initiativeSupported === false;
+  el('voice-preview').disabled = !state.voiceEnabled || state.paused || state.primaryEnabled === false || state.inDuel;
+  el('initiative-preview').disabled = !state.proactiveEvents || state.paused || state.hidden || state.primaryEnabled === false || state.initiativeSupported === false || state.inDuel;
   el('initiative-status').textContent = !state.proactiveEvents ? '开启「主动找老师」后可试试。'
     : state.initiativeSupported === false ? '当前伙伴暂不支持主动邀约。'
     : state.hidden ? '显示桌宠后可试试。' : state.paused ? '继续动画后可试试。' : '在桌面上等她的小邀约。';
@@ -286,7 +300,68 @@ document.querySelector('.furniture-preferences').addEventListener('click', event
   if(button){if(button.dataset.furniture==='none'){void sceneAction('clearFurniture');if(state.furniture!=='none')change({furniture:'none'});}else void ensureResource('furniture',button.dataset.furniture).then(ok=>{if(ok)sceneAction('placeFurniture',{kind:button.dataset.furniture});});}
 });
 let sceneRenderKey='';
+let duelRosterKey='';
+function renderDuel(){
+  const scene=state.desktopScene,duel=scene?.duel||{},actors=scene?.students||[];
+  const eligible=actors.filter(a=>{const c=state.characters.find(c=>c.id===a.characterId),clips=duelClips(c?.animations);return clips.attack&&clips.idle&&!a.seated&&!duelExclusions.blockedModels[a.characterId];});
+  const key=JSON.stringify([actors,state.uiLocale]);
+  if(key!==duelRosterKey){duelRosterKey=key;
+    for(const id of ['duel-left','duel-right']){
+      const select=el(id),previous=select.value;select.replaceChildren(...actors.map(a=>{
+        const option=document.createElement('option');option.value=a.id;option.dataset.noTranslate='';option.textContent=state.characters.find(c=>c.id===a.characterId)?.name||a.characterId;
+        option.disabled=!eligible.includes(a);
+        if(option.disabled)option.textContent+=' · '+tr(a.seated?'家具互动中':duelExclusions.blockedModels[a.characterId]?'武器模型待修复，暂不可对战':'这位学生暂缺可用的战斗动作');
+        return option;
+      }));
+      select.value=eligible.some(a=>a.id===previous)?previous:eligible[0]?.id||'';
+    }
+    const left = eligible.find(a => a.id === el('duel-left').value);
+    const student = actor => state.characters.find(c => c.id === actor?.characterId)?.studentId;
+    const right = eligible.find(a => a.id === el('duel-right').value);
+    if (left && student(left) === student(right)) {
+      el('duel-right').value = eligible.find(a => student(a) !== student(left))?.id || '';
+    }
+  }
+  const active=Boolean(duel.active);
+  const selected = ['left','right'].map((side, index) => {
+    const pick = el('duel-' + side), style = el('style-' + side);
+    pick.disabled = style.disabled = active;
+    if (active) {
+      pick.value = duel.actorIds[index];
+      style.value = duel.styles[index];
+    }
+    const actor = eligible.find(a => a.id === pick.value);
+    const level = active ? duel.levels[index] : actor?.level || 1;
+    const { min, max } = duelStyle(style.value);
+    const range = min + '–' + max;
+    el('stats-' + side).textContent = actor
+      ? tr(`羁绊 Lv.${level} · 伤害 ${range} · 暴击 ${criticalChance(style.value, level)}%`) : '';
+    return state.characters.find(c => c.id === actor?.characterId);
+  });
+  const valid = selected.every(Boolean) && selected[0].studentId !== selected[1].studentId;
+  el('duel-start').disabled=active||state.paused||state.hidden||!valid;
+  el('duel-stop').hidden=!active;
+  let message = '可随时结束对战，或按 Esc 返回桌面';
+  if (active) message = duel.phase === 'loading' ? '准备对战…' : '对战中';
+  else if (state.paused || state.hidden) message = '请先显示学生并恢复动画';
+  else if (eligible.length < 2) message = '请先选择两位有战斗动作的桌面学生';
+  else if (!valid) message = '请选择两位不同的桌面学生';
+  const last = duel.last;
+  if (last && valid && selected.every((c,i) => c.id === last.ids[i]) && !state.paused && !state.hidden) {
+    message = `${selected[last.winner].name} 获胜 · ${selected[0].name} 羁绊 +${last.gains[0]} · ${selected[1].name} 羁绊 +${last.gains[1]}`;
+  }
+  el('duel-message').textContent = tr(duel.error || message);
+}
+for (const id of ['duel-left','duel-right','style-left','style-right']) el(id).onchange = renderDuel;
+el('duel-start').onclick=async()=>{
+  el('duel-start').disabled=true;
+  try{const result=await api.scene('duel-start',{actorIds:[el('duel-left').value,el('duel-right').value],styles:[el('style-left').value,el('style-right').value]});
+    if(!result?.ok){renderDuel();el('duel-message').textContent=tr(result?.message||'对战加载失败，学生已返回桌面');}
+  }catch{renderDuel();el('duel-message').textContent=tr('对战加载失败，学生已返回桌面');}
+};
+el('duel-stop').onclick=()=>api.scene('duel-stop');
 function renderScene(){
+  renderDuel();
   const scene=state.desktopScene;if(!scene)return;
   const key=JSON.stringify([scene,state.uiLocale]);if(key===sceneRenderKey)return;sceneRenderKey=key;
   function button(label,action){const b=document.createElement('button');b.className='btn-skin-white';b.textContent=label;b.onclick=action;return b;}

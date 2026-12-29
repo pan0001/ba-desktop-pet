@@ -48,7 +48,8 @@ export async function mountFurnitureScene(container, kind, {onGeometry,onLoaded,
     for(const entry of entries){
       if(actors.has(entry.actorId))continue;
       try{
-        const actor=await loadSceneCharacter(characters.find(c=>c.id===entry.characterId),request.signal);
+        const names = [furnitureInteraction(prop.item, entry.characterId), layouts.items[kind]?.pairedClips?.[entry.characterId]];
+        const actor=await loadSceneCharacter(characters.find(c=>c.id===entry.characterId),request.signal,names);
         if(disposed||ticket!==revision){actor.dispose();return;}
         actor.entry=entry;actors.set(entry.actorId,actor);content.add(actor.root);
       }catch(error){if(!disposed&&ticket===revision)onError?.(entry.actorId,error);}

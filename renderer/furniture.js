@@ -11,9 +11,9 @@ stage.addEventListener('pointerup',release);stage.addEventListener('pointercance
 stage.addEventListener('dblclick',event=>{const hit=viewer?.hit(event.clientX,event.clientY);if(hit?.actorId)void api.scene('leave',{actorId:hit.actorId});});
 stage.addEventListener('contextmenu',event=>{event.preventDefault();api.command('settings');});
 try{
-  state=await api.getState();stage.style.width=state.canvasWidth+'px';stage.style.height=state.canvasHeight+'px';
+  state=await api.getState('scene');stage.style.width=state.canvasWidth+'px';stage.style.height=state.canvasHeight+'px';
   viewer=await mountFurnitureScene(stage,state.kind,{onGeometry:value=>api.geometry(value),onLoaded:actorId=>api.scene('seated',{actorId}),onError:(actorId,error)=>{console.error(error);void api.scene('seat-error',{actorId});}});
   stage.dataset.state='ready';apply(state);api.ready();
-  if(state.measureFrames)window.furnitureSceneTest={diagnostics:()=>viewer.diagnostics(),hit:(x,y)=>viewer.hit(x,y),reviewOccupants:entries=>viewer.setOccupants(entries,state.characters)};
+  if(state.measureFrames)window.furnitureSceneTest={diagnostics:()=>viewer.diagnostics(),hit:(x,y)=>viewer.hit(x,y),reviewOccupants:async entries=>viewer.setOccupants(entries,(await api.getState()).characters)};
 }catch(error){stage.dataset.state='error';notice.hidden=false;notice.textContent=error.message;console.error(error);void api.scene('load-error');}
 window.addEventListener('beforeunload',()=>viewer?.dispose());

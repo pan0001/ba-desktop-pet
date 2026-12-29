@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "blockedModels": {
+    "227": {
+      "reason": "invalid-weapon-skinning",
+      "meshes": [
+        "CH0069_Weapon001"
+      ]
+    },
+    "287": {
+      "reason": "invalid-weapon-skinning",
+      "meshes": [
+        "CH0187_Weapon"
+      ]
+    },
+    "362": {
+      "reason": "invalid-weapon-skinning",
+      "meshes": [
+        "CH0069_Weapon001"
+      ]
+    },
+    "454": {
+      "reason": "invalid-weapon-skinning",
+      "meshes": [
+        "Yuuka_Original_Weapon"
+      ]
+    },
+    "541": {
+      "reason": "invalid-weapon-skinning",
+      "meshes": [
+        "CH0356_Weapon",
+        "CH0356_Weapon_Reload"
+      ]
+    }
+  }
+}

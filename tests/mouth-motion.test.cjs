@@ -1,5 +1,25 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+test('compact mouth grids sample the same original 256px cell centres', async () => {
+  const { createMouthMotion } = await import('../scripts/mouth-motion.js');
+  for (const [columns, rows] of [[6,4], [2,2]]) {
+    let voice = null;
+    const texture = { userData: { mouthGrid: { columns, rows } }, offset: { set(x, y) {
+      this.pixel = [Math.round((x * columns + .5) * 256), Math.round((y * rows + 3.5) * 256)];
+    } } };
+    const mouth = createMouthMotion(texture, () => voice);
+    assert.deepEqual(texture.offset.pixel, [128,128]);
+    if (columns === 2) continue;
+    mouth.smile();
+    mouth.update(.1);
+    assert.deepEqual(texture.offset.pixel, [128,640]);
+    for (const [level, column] of [[.16,3], [.4,4], [1,1]]) {
+      voice = { speaking: true, level };
+      for (let frame=0; frame<10; frame++) mouth.update(.1);
+      assert.deepEqual(texture.offset.pixel, [column * 256 + 128, 128]);
+    }
+  }
+});
 test('mouth follows sound energy, closes during pauses and uses only UV uniforms', async () => {
   const { createMouthMotion, mouthOffsetFrame } = await import('../scripts/mouth-motion.js');
   let input = null, uploads = 0, offset;

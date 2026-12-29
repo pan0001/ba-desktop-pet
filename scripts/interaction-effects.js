@@ -64,6 +64,13 @@ export function createInteractionEffects(canvas, { loadCatalog, loadImage } = {}
     context?.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
+  function releaseCanvas() {
+    if (!width && !height) return;
+    context?.clearRect(0, 0, width, height);
+    canvas.width = canvas.height = 1;
+    width = height = 0;
+  }
+
   function clear() {
     if (pending !== null) view.cancelAnimationFrame(pending);
     pending = null; active = 0; lastFrame = -Infinity;
@@ -71,7 +78,7 @@ export function createInteractionEffects(canvas, { loadCatalog, loadImage } = {}
     emotionError = '';
     for (const kind of Object.keys(lastEmotions)) delete lastEmotions[kind];
     for (const particle of particles) particle.alive = false;
-    context?.clearRect(0, 0, width, height);
+    releaseCanvas();
   }
 
   function outline() {
@@ -129,7 +136,7 @@ export function createInteractionEffects(canvas, { loadCatalog, loadImage } = {}
     }
     drawEmotion(time);
     if (active || currentEmotion) pending = view.requestAnimationFrame(draw);
-    else context.clearRect(0, 0, width, height);
+    else releaseCanvas();
   }
 
   function drawEmotion(time) {
