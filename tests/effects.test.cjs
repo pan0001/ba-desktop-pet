@@ -3,12 +3,14 @@ const assert = require('node:assert/strict');
 
 function canvasHarness() {
   let time = 0, sequence = 0, clears = 0, strokes = 0, resizes = 0;
-  const images = [];
+  const images = [], ellipses = [], positions = [];
   const callbacks = new Map();
   const context = new Proxy({}, { get: (_, name) => (...args) => {
     if (name === 'clearRect') clears++;
     if (name === 'stroke') strokes++;
     if (name === 'drawImage') images.push(args);
+    if (name === 'ellipse') ellipses.push(args);
+    if (name === 'translate') positions.push(args);
     for (const argument of args) if (typeof argument === 'number') assert.ok(Number.isFinite(argument), `${name}: ${argument}`);
   } });
   const view = { performance: { now: () => time }, devicePixelRatio: 3,
@@ -16,7 +18,7 @@ function canvasHarness() {
     cancelAnimationFrame(id) { callbacks.delete(id); } };
   const canvas = { getContext: () => context, clientWidth: 700, clientHeight: 700, ownerDocument: { defaultView: view },
     set width(value) { resizes++; }, set height(value) { resizes++; } };
-  return { canvas, view, images, get resizes() { return resizes; }, get strokes() { return strokes; }, get clears() { return clears; }, get scheduled() { return callbacks.size; },
+  return { canvas, view, images, ellipses, positions, get resizes() { return resizes; }, get strokes() { return strokes; }, get clears() { return clears; }, get scheduled() { return callbacks.size; },
     advance(ms, step = 1000 / 120) {
       const end = time + ms;
       while (time < end) { time = Math.min(end, time + step); const pending = [...callbacks.values()]; callbacks.clear(); for (const callback of pending) callback(time); }
@@ -48,6 +50,42 @@ test('interaction effects stay bounded under bursts, throttle drawing, and relea
   assert.equal(effects.diagnostics().width, 700);
   effects.clear();
   assert.equal(effects.diagnostics().height, 0);
+});
+
+test('a fast pickup, throw and landing share the particle pool even inside 90 ms', async () => {
+  const { createInteractionEffects } = await import('../scripts/interaction-effects.js');
+  const harness = canvasHarness(), effects = createInteractionEffects(harness.canvas);
+  const grip = { x: 260, y: 210 };
+  assert.ok(effects.burst('pickup', grip));
+  harness.advance(40);
+  assert.deepEqual(harness.positions[0], [grip.x, grip.y]);
+  assert.equal(harness.ellipses[0][2], harness.ellipses[0][3]);
+  assert.ok(effects.burst('throw', { ...grip, vx: 720 }));
+  harness.advance(20);
+  assert.ok(effects.burst('landing', { x: 350, y: 450, vy: 950 }));
+  assert.ok(effects.diagnostics().active <= effects.diagnostics().capacity);
+  harness.advance(110);
+  assert.ok(harness.ellipses.some(([, , rx, ry]) => rx > 32 && ry < rx / 5));
+  harness.advance(1200);
+  assert.equal(harness.scheduled, 0);
+  assert.equal(effects.diagnostics().width, 0);
+});
+
+test('air strokes trail the launch direction and ignore slow or invalid releases', async () => {
+  const { createInteractionEffects } = await import('../scripts/interaction-effects.js');
+  for (const [vx, vy] of [[-800, 0], [700, -500], [0, -900]]) {
+    const harness = canvasHarness(), effects = createInteractionEffects(harness.canvas);
+    const p = { x: 350, y: 350 };
+    assert.equal(effects.burst('throw', { ...p, vx: 200 }), false);
+    assert.equal(effects.burst('throw', { ...p, vy: Infinity }), false);
+    assert.ok(effects.burst('throw', { ...p, vx, vy }));
+    harness.advance(90);
+    assert.ok(harness.positions.length > 0);
+    assert.ok(harness.positions.every(([x, y]) => (x - p.x) * vx + (y - p.y) * vy < 0));
+    effects.configure({ enabled: false });
+    assert.equal(harness.scheduled, 0);
+    assert.equal(effects.burst('throw', { ...p, vx, vy }), false);
+  }
 });
 
 const settleImages = () => new Promise(resolve => setImmediate(resolve));

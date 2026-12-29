@@ -36,13 +36,33 @@ export async function mountDuel(container, models, {signal,onEvent,effects=true,
     a.drift.position.x = a.anchor.x - bonePosition.x;
     a.drift.position.z = a.anchor.z - bonePosition.z;
   }
-  function pose(a,name,duration){
-    const clip=a.clips.find(c=>c.name===name);if(!clip)return;
+  function pose(a, name, duration) {
+    const clip = a.clips.find(c => c.name === name);
+    if (!clip || (!duration && a.clip === name)) return;
     if (a.holsteredWeapon) a.holsteredWeapon.visible = clip !== a.profile.victory;
-    a.mixer.stopAllAction();a.action=a.mixer.clipAction(clip).reset();
-    a.action.setLoop(duration?THREE.LoopOnce:THREE.LoopRepeat,duration?1:Infinity);
-    a.action.clampWhenFinished=true;a.action.timeScale=duration?clip.duration/duration:1;
-    a.action.play();a.clip=clip.name;a.mixer.update(0);lock(a);
+    a.fading?.stop();
+    a.fading = null;
+    const previous = a.action;
+    const next = a.mixer.clipAction(clip).reset().setEffectiveWeight(1);
+    next.setLoop(duration ? THREE.LoopOnce : THREE.LoopRepeat, duration ? 1 : Infinity);
+    next.clampWhenFinished = true;
+    next.timeScale = duration ? clip.duration / duration : 1;
+    next.play();
+    if (previous && previous !== next) {
+      // Start ends at the firing pose. Even the earliest shot must sample
+      // the unblended muzzle and its correct active barrel.
+      if (clip === a.profile.attack) previous.stop();
+      else {
+        const fade = Math.min(.13, (duration || 1) * .5);
+        next.crossFadeFrom(previous, fade, false);
+        a.fading = previous;
+        a.fadeEnd = a.mixer.time + fade;
+      }
+    }
+    a.action = next;
+    a.clip = name;
+    a.mixer.update(0);
+    lock(a);
   }
   function dispose(){
     if(disposed)return;disposed=true;cancelAnimationFrame(raf);observer?.disconnect();
@@ -65,6 +85,7 @@ export async function mountDuel(container, models, {signal,onEvent,effects=true,
       const initial=a.mixer.clipAction(a.profile.idle).play();a.mixer.update(0);
       const box=getModelBounds(a.root),solid=getModelBounds(a.root,null,collisionMaterial);
       const factor=2.8/Math.max(.0001,box.getSize(new THREE.Vector3()).y);
+      a.headroom = (box.max.y - (solid.isEmpty() ? box : solid).min.y) * factor;
       scale.scale.setScalar(factor);scale.position.set(-box.getCenter(new THREE.Vector3()).x*factor,-(solid.isEmpty()?box:solid).min.y*factor,0);
       // CH0214's entire scene has an offset of over 36 world units in Z.
       if (String(models[i].id) === '308') scale.position.z = -box.getCenter(new THREE.Vector3()).z*factor;
@@ -79,7 +100,8 @@ export async function mountDuel(container, models, {signal,onEvent,effects=true,
       // The camera and character scale never follow a changing pose in combat.
       for(const clip of new Set(Object.values(a.profile).filter(Boolean))){
         if (a.holsteredWeapon) a.holsteredWeapon.visible = clip !== a.profile.victory;
-        const action=a.mixer.clipAction(clip).reset().play();
+        const action=a.mixer.clipAction(clip).reset().setLoop(THREE.LoopOnce,1).play();
+        action.clampWhenFinished = true;
         for(const part of [0,.25,.5,.75,1]){action.time=clip.duration*part;a.mixer.update(0);lock(a);envelope.union(getModelBounds(a.root));}
         action.stop();
       }
@@ -96,9 +118,32 @@ export async function mountDuel(container, models, {signal,onEvent,effects=true,
     renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.setClearColor(0,0);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.NeutralToneMapping;
     container.append(renderer.domElement);toon=createToonRenderer(renderer,scene,camera,scene);
     const center=envelope.getCenter(new THREE.Vector3()),size=envelope.getSize(new THREE.Vector3());
-    function resize(){const w=container.clientWidth,h=container.clientHeight,aspect=w/Math.max(1,h);
-      const height=Math.max(4.2,size.y+1,(size.x+1.2)/aspect),width=height*aspect;
-      camera.left=center.x-width/2;camera.right=center.x+width/2;camera.top=center.y+height/2;camera.bottom=center.y-height/2;camera.updateProjectionMatrix();renderer.setSize(w,h,false);
+    const projection = new THREE.Vector3();
+    let widthPx, heightPx;
+    function pixel(point) {
+      projection.copy(point).project(camera);
+      return {x:(projection.x+1)*widthPx/2, y:(1-projection.y)*heightPx/2};
+    }
+    function resize(){
+      const w = Math.max(1, container.clientWidth), h = Math.max(1, container.clientHeight);
+      widthPx = w;
+      heightPx = h;
+      const aspect=w/h;
+      // Reserve room above the highest sampled pose for the two health bars.
+      const headroom = Math.min(76, h * .26);
+      const visible = h - headroom;
+      const height = Math.max(4, size.y + .55, (size.x + 1.2) * visible/w) * h/visible;
+      const width = height * aspect;
+      const middle = center.y + headroom * height / (2 * h);
+      camera.left = center.x - width / 2;
+      camera.right = center.x + width / 2;
+      camera.top = middle + height / 2;
+      camera.bottom = middle - height / 2;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w,h,false);
+      camera.updateMatrixWorld();
+      onEvent?.({type:'layout', width:w, height:h, anchors:actors.map(a =>
+        pixel(bonePosition.set(a.anchor.x, a.headroom, 0)))});
     }
     observer=new ResizeObserver(resize);observer.observe(container);resize();
     events=duelSequence(actors.map(a=>a.profile),plan?.first,plan?.turns);
@@ -108,17 +153,34 @@ export async function mountDuel(container, models, {signal,onEvent,effects=true,
       if(e.type==='charge' && sparks) sparks.charge(actors[e.actor].profile.fire.ports[0],e);
       if(e.type==='shot' && sparks){
         const source=actors[e.actor],target=actors[e.target];
-        aim(source.profile.fire.ports[e.port], e.actor, muzzle);
+        const barrel = source.profile.fire.ports[e.port];
+        aim(barrel, e.actor, muzzle);
         aim(target.hitBone, e.target, chest);
+        if (e.outcome === 'evade') {
+          // Clear the head before crossing the target's center line.
+          chest.y = Math.max(target.headroom + .12, chest.y + 1.1);
+          chest.x = target.anchor.x + (e.target === 0 ? .62 : -.62);
+        } else if (e.absorbed || e.outcome === 'immune' || e.outcome === 'block') {
+          chest.x += e.target === 0 ? .55 : -.55;
+        }
         source.projectile?.launch(muzzle,chest,e.at,e.duration);
         const arched = usesMortar(models[e.actor]) || e.kind === 'grenade';
-        sparks.launch(muzzle, chest, e, arched, Boolean(source.projectile),source.particles);
+        sparks.launch(muzzle, chest, e, arched, Boolean(source.projectile),source.particles,barrel);
       }
       if(e.type==='hit'){
         const target = actors[e.target];
-        sparks?.hit(aim(target.hitBone, e.target, chest), e);
+        const point = sparks?.hit(aim(target.hitBone, e.target, chest), e);
         if(e.clip)pose(target,e.clip,.35);
-        target.hitUntil=e.at+.22;
+        target.hitUntil = e.at + .24;
+        target.impulse = e.outcome === 'evade' ? .32 : !e.damage ? 0 : e.critical ? .15 : .085;
+        onEvent?.({...e, point:point && pixel(point)});
+        return;
+      }
+      if (e.type === 'heal') {
+        const point = aim(actors[e.target].hitBone, e.target, chest);
+        sparks?.heal(point, e.at);
+        onEvent?.({...e, point:pixel(point)});
+        return;
       }
       onEvent?.(e);
     };
@@ -129,9 +191,17 @@ export async function mountDuel(container, models, {signal,onEvent,effects=true,
       for (let i = 0; i < actors.length; i++) {
         const a = actors[i];
         a.mixer.update(delta);
+        if (a.fading && a.mixer.time >= a.fadeEnd) {
+          a.fading.stop();
+          a.fading = null;
+        }
         a.mouth?.update(delta);
         lock(a);
-        if(effects&&a.hitUntil>time)a.drift.position.x+=(i===0?-.09:.09)*Math.sin((a.hitUntil-time)/.22*Math.PI);
+        if (effects && a.hitUntil > time) {
+          const progress = 1 - (a.hitUntil - time) / .24;
+          const kick = Math.sin(progress * Math.PI) * (1 - progress) * 1.7;
+          a.drift.position.x += (i === 0 ? -1 : 1) * a.impulse * kick;
+        }
       }
     }
     function tick(now){
@@ -151,7 +221,6 @@ export async function mountDuel(container, models, {signal,onEvent,effects=true,
       sparks?.update(time);
       toon.render();
     }
-    const pixel=p=>{p.project(camera);return {x:(p.x+1)*container.clientWidth/2,y:(1-p.y)*container.clientHeight/2};};
     return {start(){if(!raf&&!disposed)raf=requestAnimationFrame(tick);},dispose,
       diagnostics(){return {time,index,duration:events.at(-1)?.at,effects:sparks?.diagnostics(),actors:actors.map(a=>{const b=getModelBounds(a.root);return {clip:a.clip,animationTime:a.action.time,projectile:a.projectile?.diagnostics(),bounds:{min:pixel(b.min.clone()),max:pixel(b.max.clone())}};})};}
     };

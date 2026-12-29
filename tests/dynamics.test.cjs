@@ -59,7 +59,15 @@ test('idle loops repeatedly; pickup and released hold return to an animated stat
   assert.ok(player.getTime() > .4 && player.getTime() < .6);
   player.pickUp(); for (let i = 0; i < 150; i++) player.update(1 / 60); assert.equal(player.getMode(), 'idle');
   player.hold(); for (let i = 0; i < 180; i++) player.update(1 / 60); assert.equal(player.getMode(), 'held');
-  player.rest(); player.update(.1); assert.equal(player.getMode(), 'idle'); player.walk(); assert.equal(player.getMode(), 'walk');
+  player.releaseHold(true);
+  player.landing(null,true);
+  assert.equal(player.getMode(),'fall');
+  assert.equal(player.getAnimation(),'A_Formation_Pickup');
+  assert.equal(player.getTime(),2);
+  player.landing(null);
+  player.update(.1); assert.equal(player.getMode(), 'idle'); player.walk(); assert.equal(player.getMode(), 'walk');
+  player.hold(); player.releaseHold(false);
+  assert.equal(player.getMode(),'idle');
   player.dispose();
 });
 

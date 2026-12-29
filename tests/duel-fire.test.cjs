@@ -8,7 +8,7 @@ const {Group, Scene, Vector3} = require('../assets/vendor/three/three.module.min
 
 function rig() {
   const root = new Group();
-  for (const name of ['fire_01','Fire_01','fire_02','second_fire_01']) {
+  for (const name of ['fire_01','Fire_01','fire_02','second_fire_01','second_fire_02']) {
     const bone = new Group();
     bone.name = name;
     root.add(bone);
@@ -25,6 +25,9 @@ test('mapped shots alternate only the active barrels and resolve damage once aft
   assert.deepEqual(barrels(221), ['Fire_01']);
   assert.deepEqual(barrels(448), ['second_fire_01','fire_01']);
   assert.deepEqual(barrels(499).slice(0,2), ['fire_01','fire_02']);
+  assert.deepEqual(barrels(282).slice(0,3), ['second_fire_01','second_fire_02','second_fire_01']);
+  assert.deepEqual(barrels(354), Array(3).fill('second_fire_01'));
+  assert.deepEqual(barrels(253), ['fire_02','fire_01','fire_02','fire_01']);
   const profiles = [426,212].map(id => ({fire:duelFire({id},root), idle:{name:'idle'},
     attack:{name:'attack', duration: .4}, projectileFlight:.16}));
   const events = duelSequence(profiles);
@@ -33,11 +36,48 @@ test('mapped shots alternate only the active barrels and resolve damage once aft
   assert.equal(events.filter(e => e.type === 'charge').length,4);
   for (const hit of hits) {
     const shots = events.filter(e => e.type === 'shot' && e.turn === hit.turn);
-    assert.deepEqual(shots.map(s => s.port), hit.actor === 0 ? [0,1,0,1] : [0]);
+    assert.deepEqual(shots.map(s => s.port), hit.actor === 0 ? [0,1,0,1,0,1] : [0]);
     assert.equal(shots.filter(s => s.final).length,1);
     assert.equal(shots.at(-1).at + .16, hit.at);
     assert.equal(hit.damage,20);
   }
+});
+
+test('rifle bursts, simultaneous pellets and separate volleys use their own firing poses', () => {
+  const root = rig();
+  for (const [id, kind, count] of [
+    [440,'rifle',3], [229,'rifle',4], [343,'rifle',1], [251,'automatic',4],
+    [389,'scatter',1], [350,'scatter',1], [444,'scatter',2],
+    [335,'rifle',6], [336,'scatter',1], [499,'twin',11], [276,'automatic',8]
+  ]) {
+    const fire = duelFire({id},root);
+    assert.equal(fire.kind, kind, String(id));
+    assert.equal(fire.rounds.length, count, String(id));
+    let previous = -1;
+    for (const {phase, port} of fire.rounds) {
+      assert.ok(phase > previous && phase >= 0 && phase < 1, String(id));
+      assert.ok(fire.ports[port], String(id));
+      previous = phase;
+    }
+  }
+  const mortar = duelFire({id:281},root).rounds[0];
+  assert.ok(mortar.phase >= .6 && mortar.phase <= .67);
+  const rail = duelFire({id:212},root).rounds[0];
+  assert.ok(rail.phase >= .34 && rail.phase <= .37);
+});
+
+test('a missing barrel retains the burst rhythm on the available barrel', () => {
+  const root = rig();
+  const {rounds} = duelFire({id:426},root);
+  root.remove(root.getObjectByName('second_fire_01'));
+  const single = duelFire({id:426},root);
+  assert.equal(single.ports.length,1);
+  assert.deepEqual(single.rounds,rounds.map(r => ({...r,port:0})));
+  const secondOnly = rig();
+  secondOnly.remove(secondOnly.getObjectByName('fire_01'),secondOnly.getObjectByName('Fire_01'));
+  const alternate = duelFire({id:426},secondOnly);
+  assert.deepEqual(alternate.ports.map(p => p.name),['second_fire_01']);
+  assert.deepEqual(alternate.rounds,single.rounds);
 });
 
 test('charge and beam follow the live muzzle while keeping the original target', () => {

@@ -14,6 +14,59 @@ test('empty attack phases are skipped and actors with no result pose return to i
   assert.equal(events.find(e => e.type === 'pose').clip, 'Rig_Normal_Attack_Ing');
   assert.deepEqual(events.slice(-3).map(e => e.type), ['idle', 'idle', 'finish']);
 });
+test('paired setup and recovery clips frame each attack, including the final volley', async () => {
+  const {duelClips, duelSequence} = await rules;
+  const clips = ['ReadyStart', 'Start', 'Ing', 'End', 'ReadyEnd'].map(phase => ({
+    name:'Rig_Normal_Attack_' + phase, duration:phase === 'Ing' ? 1 : .4
+  }));
+  clips.push({name:'Rig_Normal_Idle'}, {name:'Rig_Normal_Reload',duration:1},
+    {name:'Rig_Victory_Start'}, {name:'Rig_Vital_Death'});
+  const p = duelClips(clips);
+  const events = duelSequence([p,p]);
+  const phases = events.filter(e => e.actor === 0 && e.type === 'pose').map(e => e.phase);
+  const volley = ['readyStart','start','attack','end','readyEnd'];
+  assert.deepEqual(phases, [...volley,...volley,...volley,'reload',...volley,...volley,'victory']);
+  const lethal = events.filter(e => e.type === 'hit').at(-1);
+  const defeat = events.find(e => e.phase === 'defeat');
+  assert.ok(defeat.at > lethal.at && defeat.at < events.find(e => e.type === 'result').at);
+  assert.equal(defeat.actor,lethal.target);
+  const model = id => duelClips(catalog.find(c => c.id === id).animations);
+  assert.match(model('281').readyEnd, /ReadyEnd$/);
+  assert.match(model('260').start, /Strat$/);
+  assert.match(model('520').idle, /Normal01_Idle$/);
+});
+
+test('optional support resolves shields, defenses and healing once and caps long sequences', async () => {
+  const {planDuel,duelSequence} = await rules;
+  const p = {attack:{name:'attack',duration:4},idle:{name:'idle'},reload:{name:'reload',duration:2},
+    readyStart:{name:'setup',duration:2},readyEnd:{name:'pack',duration:2},
+    start:{name:'start',duration:1},end:{name:'end',duration:1},
+    projectileFlight:.5,fire:{kind:'rail',rounds:[{phase:.1,port:0},{phase:.99,port:0}]}};
+  for (const [roll,defense] of [[.1,'evade'],[.45,'immune'],[.9,'block']]) {
+    const values = [0, 0,.95, 0,.95, 0,.95,roll, 0,.95,roll, 0,.95,.1, 0,.95,.38];
+    const plan = planDuel([{style:'burst'}, {style:'burst'}], () => values.shift() ?? .45, true);
+    const events = duelSequence([p,p],plan.first,plan.turns);
+    const hits = events.filter(e => e.type === 'hit');
+    assert.equal(hits.length,plan.turns.length);
+    assert.equal(hits[0].absorbed,8);
+    assert.equal(hits[0].damage,7);
+    assert.equal(hits[2].outcome,defense);
+    assert.equal(hits[2].damage,defense === 'block' ? 7 : 0);
+    assert.equal(hits[4].outcome,'weak');
+    assert.equal(hits[5].outcome,'resist');
+    assert.deepEqual(events.filter(e => e.type === 'heal').map(e => e.amount),[6,6]);
+    for (const hit of hits) {
+      const shot = events.find(e => e.type === 'shot' && e.final && e.turn === hit.turn);
+      assert.ok(Math.abs(shot.at + shot.duration - hit.at) < 1e-8);
+      const turn = plan.turns[hit.turn - 1];
+      const after = [...hit.hp];
+      after[hit.actor] += turn.heal;
+      assert.deepEqual(after,turn.hp);
+    }
+    assert.equal(events.find(e => e.type === 'result').winner,plan.winner);
+    assert.ok(events.at(-1).at <= 65.001);
+  }
+});
 test('a second mover can win and every hit agrees with the main-process plan', async () => {
   const { planDuel, duelSequence, criticalChance } = await rules;
   const fighters = [{ style: 'steady', level: 1 }, { style: 'burst', level: 10 }];
@@ -31,6 +84,9 @@ test('a second mover can win and every hit agrees with the main-process plan', a
   assert.equal(events.find(event => event.type === 'result').winner, plan.winner);
   assert.equal(hits.reduce((sum, hit) => sum + (hit.actor === 1 ? hit.damage : 0), 0), 100);
   assert.throws(() => duelSequence([p,p], 0, []), /Invalid duel turn/);
+  for (const heal of [1, -1, NaN, '6']) {
+    assert.throws(() => duelSequence([p,p], 0, [{actor:0,damage:100,heal}]), /Invalid duel turn/);
+  }
 });
 
 test('only an active, completed match can record the main-process winner once', () => {

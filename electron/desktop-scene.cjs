@@ -147,7 +147,7 @@ class DesktopScene {
   }
   command(action,value={},source=null){
     if(!value||typeof value!=='object')return {ok:false};
-    if(action==='duel-start')return source?{ok:false}:this.duel.start(value.actorIds,value.styles);
+    if(action==='duel-start')return source?{ok:false}:this.duel.start(value.actorIds,value.styles,value.support);
     if(action==='duel-stop'){if(source)return {ok:false};this.duel.stop();return {ok:true};}
     if(['seated','seat-error','load-error'].includes(action)){
       if(source?.type!=='furniture')return {ok:false};

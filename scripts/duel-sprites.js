@@ -1,6 +1,7 @@
 import * as THREE from '../assets/vendor/three/three.module.min.js';
 
 export const GLOW = 0, RING = 1, STREAK = 2, STAR = 3, SMOKE = 4, SHARD = 5, BEAM = 6;
+export const LANCE = 7, BURST = 8;
 const capacity = 320;
 
 // All shapes are procedural. The orthographic camera looks along -Z, so
@@ -60,8 +61,19 @@ export function createDuelBatch(scene) {
           a = (1. - smoothstep(.54, .93, edge)) * (.65 + .35 * v.y);
         } else if (mode < 5.5) {
           a = 1. - smoothstep(.78, 1., max(p.x, p.y) + .35 * (p.x + p.y));
-        } else {
+        } else if (mode < 6.5) {
           a = 1. - smoothstep(.1, 1., p.y);
+        } else if (mode < 7.5) {
+          // Uneven diamond with the widest part close to the gun barrel.
+          float edge = p.y + max(-2.5 * (v.x + .6), .625 * (v.x + .6));
+          float aa = clamp(fwidth(edge) * .5, .03, .35);
+          a = 1. - smoothstep(1. - aa, 1. + aa, edge);
+        } else {
+          // Eight points with alternating lengths for a sharp impact silhouette.
+          vec2 q = vec2(max(p.x, p.y), min(p.x, p.y));
+          float edge = min(q.x + 3.8*q.y, 1.1*(q.x+q.y) + 2.7*(q.x-q.y));
+          float aa = clamp(fwidth(edge) * .5, .015, .21);
+          a = 1. - smoothstep(1. - aa, 1. + aa, edge);
         }
         gl_FragColor = vec4(tint.rgb, tint.a * min(a, 1.));
         #include <colorspace_fragment>

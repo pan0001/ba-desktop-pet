@@ -32,6 +32,8 @@ const root=path.resolve(__dirname,'..'),out=path.join(root,'test-results/duel');
   await settings.evaluate(()=>window.pet.update({effectsEnabled:false}));duel=await start();
   assert.equal(await duel.evaluate(()=>window.duelTest.diagnostics().actors.some(a=>a.projectile)),false);
   assert.equal(await duel.evaluate(()=>window.duelTest.diagnostics().effects), undefined);
+  await duel.waitForFunction(()=>Array.from(document.querySelectorAll('progress')).some(e=>e.value<100),null,{timeout:20000});
+  assert.ok(await duel.locator('#damage').isHidden(), 'disabling effects keeps HP changes but skips animated numbers');
   await duel.locator('#stop').click();await settings.waitForFunction(()=>document.getElementById('duel-stop').hidden);
   await settings.evaluate(()=>window.pet.update({effectsEnabled:true}));
   await app.evaluate(({session})=>session.defaultSession.webRequest.onBeforeRequest({urls:['pet://app/assets/combat/ch0181-mortar/projectile.obj']},(_d,cb)=>cb({cancel:true})));

@@ -10,7 +10,7 @@ class DesktopDuel {
     if (!this.session) return { active: false, error: this.error, last: this.last };
     const { ready, actors, result } = this.session;
     return { active: true, phase: result ? 'result' : ready ? 'playing' : 'loading',
-      actorIds: actors.map(a => a.id), styles: actors.map(a => a.style),
+      actorIds: actors.map(a => a.id), styles: actors.map(a => a.style), support:this.session.plan.support,
       levels: actors.map(a => a.level), last: result };
   }
   state(){
@@ -19,7 +19,7 @@ class DesktopDuel {
     return { uiLocale, effectsEnabled, measureFrames, duelActors: actors, plan,
       characters: characters.filter(c => actors.some(a => a.characterId === c.id)) };
   }
-  start(ids, styles = []){
+  start(ids, styles = [], support = false){
     const s=this.scene,host=s.host;
     if(this.session||!Array.isArray(ids)||ids.length!==2||new Set(ids).size!==2)return {ok:false,message:'请选择两位不同的桌面学生'};
     const actors=ids.map(id=>s.actor(id));
@@ -44,7 +44,7 @@ class DesktopDuel {
     const win=new BrowserWindow({x:Math.round(area.x+(area.width-width)/2),y:Math.round(area.y+area.height-height),width,height,
       title:'BA · Sparring',transparent:true,backgroundColor:'#00000000',frame:false,hasShadow:false,resizable:false,maximizable:false,fullscreenable:false,skipTaskbar:true,show:false,
       alwaysOnTop:s.settings().alwaysOnTop,webPreferences:host.preferences()});
-    this.session={win,actors:fighters,plan:planDuel(fighters),ready:false,uiLocale:s.settings().uiLocale,size:s.settings().size};
+    this.session={win,actors:fighters,plan:planDuel(fighters, Math.random, support === true),ready:false,uiLocale:s.settings().uiLocale,size:s.settings().size};
     host.secureWindow(win);win.setAlwaysOnTop(s.settings().alwaysOnTop,host.platform.topLevel);
     if(host.platform.mac)win.setVisibleOnAllWorkspaces(true,{visibleOnFullScreen:true});
     win.on('closed',()=>{if(this.session?.win===win)this.stop();});

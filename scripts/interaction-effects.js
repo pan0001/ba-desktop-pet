@@ -9,6 +9,7 @@ const recipes = Object.freeze({
   pet: { count: 13, cooldown: 550, colors: ['#ff83b5', '#ffb6d4', '#ffe6a1'] },
   tap: { count: 12, cooldown: 350, colors: ['#ffd568', '#8edcff', '#c4b1ff'] },
   pickup: { count: 9, cooldown: 500, colors: ['#fff0a6', '#a5e5ff', '#ffb1d4'] },
+  throw: { count: 5, cooldown: 350, colors: ['#8fdeff', '#f1fcff'] },
   assist: { count: 15, cooldown: 650, colors: ['#ff9eb4', '#ffc993', '#ffe5a3'] },
   landing: { count: 8, cooldown: 650, colors: ['#f5d7b3', '#ffe4a3', '#ffefcf'] },
 });
@@ -106,6 +107,20 @@ export function createInteractionEffects(canvas, { loadCatalog, loadImage } = {}
     context.closePath(); outline();
   }
 
+  function ripple(particle, progress) {
+    const radius = particle.size * (1 - .8 * (1 - progress) ** 2);
+    const flat = particle.shape === 'ground';
+    context.globalAlpha = (1 - progress) ** 1.4;
+    context.beginPath();
+    context.ellipse(0, 0, radius, radius * (flat ? .14 : 1), 0, 0, Math.PI * 2);
+    context.lineWidth = 3.5 - 2 * progress;
+    context.strokeStyle = flat ? '#ffd190' : '#52c8ff';
+    context.stroke();
+    context.lineWidth = 1;
+    context.strokeStyle = '#fff';
+    context.stroke();
+  }
+
   function draw(time) {
     pending = null;
     if (disposed || !enabled || paused || (!active && !currentEmotion)) return;
@@ -128,7 +143,15 @@ export function createInteractionEffects(canvas, { loadCatalog, loadImage } = {}
       context.translate(x, y); context.rotate(particle.rotation + age * particle.spin);
       context.globalAlpha = appear * fade * (particle.shape === 'dust' ? .68 : 1);
       context.fillStyle = particle.color;
-      if (particle.shape === 'heart') heart(size);
+      if (particle.shape === 'ring' || particle.shape === 'ground') ripple(particle, progress);
+      else if (particle.shape === 'air') {
+        const length = size * (1 - progress ** 2);
+        context.beginPath();
+        context.moveTo(-length, 0);
+        context.quadraticCurveTo(0, -3, 0, 0);
+        context.quadraticCurveTo(0, 3, -length, 0);
+        context.fill();
+      } else if (particle.shape === 'heart') heart(size);
       else if (particle.shape === 'dust') {
         context.beginPath(); context.ellipse(0, 0, size, size * .63, 0, 0, Math.PI * 2); context.fill();
       } else star(size, particle.shape === 'sparkle' ? 4 : 5);
@@ -198,38 +221,72 @@ export function createInteractionEffects(canvas, { loadCatalog, loadImage } = {}
     return true;
   }
 
-  function burst(type, { x, y, scale = 1 } = {}) {
+  function airStroke(particle, index, x, y, vx, vy, speed, scale) {
+    // The canvas travels with the pet, so streaks trail the launch vector.
+    const dx = vx / speed, dy = vy / speed;
+    const side = (index % 2 ? -1 : 1) * (26 + index * 13) * scale;
+    const behind = (40 + Math.random() * 32) * scale;
+    const strength = Math.min(speed, 1500);
+    const drift = (120 + strength * .11) * scale;
+    particle.shape = 'air';
+    particle.x = x - dx * behind - dy * side;
+    particle.y = y - dy * behind + dx * side;
+    particle.vx = -dx * drift; particle.vy = -dy * drift;
+    particle.gravity = particle.wiggle = particle.spin = 0;
+    particle.rotation = Math.atan2(dy, dx);
+    particle.size = (20 + strength * .022 + Math.random() * 18) * scale;
+    particle.life = .22 + Math.random() * .12;
+  }
+
+  function burst(type, { x, y, scale = 1, vx = 0, vy = 0 } = {}) {
     const recipe = recipes[type];
     if (!context || disposed || !enabled || paused || !recipe || !Number.isFinite(x) || !Number.isFinite(y)) return false;
+    const speed = Math.hypot(vx, vy);
+    const throwing = type === 'throw', landing = type === 'landing';
+    if (throwing && (!Number.isFinite(speed) || speed < 280)) return false;
     const time = now();
-    if (time - lastAnyBurst < 90 || time - (lastBurst[type] ?? -Infinity) < recipe.cooldown || active === CAPACITY) return false;
+    // A quick flick can release and land within the pickup's debounce window.
+    if ((!throwing && !landing && time - lastAnyBurst < 90) ||
+        time - (lastBurst[type] ?? -Infinity) < recipe.cooldown || active === CAPACITY) return false;
     const safeScale = Number.isFinite(scale) ? Math.max(.5, Math.min(1.8, scale)) : 1;
+    const impact = landing && Number.isFinite(vy) ? Math.max(0, Math.min(1, vy / 950)) : 0;
+    const countLimit = recipe.count + Math.round(impact * 5);
+    const ring = landing || type === 'pickup';
     resize();
     let count = 0;
     for (const particle of particles) {
       if (particle.alive) continue;
-      const fraction = count / Math.max(1, recipe.count - 1);
-      const angle = Math.PI * (1.1 + fraction * .8);
-      const speed = (36 + Math.random() * 32) * safeScale;
-      const landing = type === 'landing';
-      particle.alive = true; particle.born = time;
-      particle.life = (landing ? .48 : .68) + Math.random() * .3;
-      particle.x = x + (Math.random() - .5) * (landing ? 25 : 15) * safeScale;
-      particle.y = y + (Math.random() - .5) * 10 * safeScale;
-      particle.vx = Math.cos(angle) * speed * (landing ? 1.35 : 1);
-      particle.vy = landing ? -(10 + Math.random() * 16) * safeScale : Math.sin(angle) * speed - 12 * safeScale;
-      particle.gravity = (landing ? 36 : 12) * safeScale;
-      particle.wiggle = landing ? 0 : (Math.random() - .5) * 8 * safeScale;
-      particle.rotation = (Math.random() - .5) * .8;
-      particle.spin = (Math.random() - .5) * (type === 'tap' ? 2.8 : 1.1);
-      particle.shape = landing ? (count % 3 ? 'dust' : 'sparkle')
-        : (type === 'pet' || type === 'assist') && count % 3 !== 2 ? 'heart'
-          : type === 'tap' && count % 2 === 0 ? 'star' : 'sparkle';
-      particle.size = (particle.shape === 'heart' ? 5.5 + Math.random() * 3
-        : particle.shape === 'dust' ? 2.5 + Math.random() * 2 : 3.5 + Math.random() * 3.5) * safeScale;
-      particle.color = recipe.colors[count % recipe.colors.length];
-      active++; count++;
-      if (count === recipe.count) break;
+      const index = count++;
+      particle.alive = true; particle.born = time; active++;
+      if (ring && index === 0) {
+        particle.shape = landing ? 'ground' : 'ring';
+        particle.x = x; particle.y = y;
+        particle.vx = particle.vy = particle.spin = particle.rotation = particle.wiggle = particle.gravity = 0;
+        particle.size = (landing ? 32 + 44 * impact : 32) * safeScale;
+        particle.life = landing ? .25 + .09 * impact : .32;
+      } else if (throwing) {
+        airStroke(particle, index, x, y, vx, vy, speed, safeScale);
+      } else {
+        const fraction = ring ? (index - 1) / (countLimit - 2) : index / (countLimit - 1);
+        const angle = Math.PI * (1.1 + fraction * .8);
+        const scatter = (36 + Math.random() * 32) * safeScale;
+        particle.life = (landing ? .48 : .68) + Math.random() * .3;
+        particle.x = x + (Math.random() - .5) * (landing ? 25 : 15) * safeScale;
+        particle.y = y + (Math.random() - .5) * 10 * safeScale;
+        particle.vx = Math.cos(angle) * scatter * (landing ? 1.35 + impact : 1);
+        particle.vy = landing ? -(10 + Math.random() * 16 + impact * 18) * safeScale : Math.sin(angle) * scatter - 12 * safeScale;
+        particle.gravity = (landing ? 36 : 12) * safeScale;
+        particle.wiggle = landing ? 0 : (Math.random() - .5) * 8 * safeScale;
+        particle.rotation = (Math.random() - .5) * .8;
+        particle.spin = (Math.random() - .5) * (type === 'tap' ? 2.8 : 1.1);
+        particle.shape = landing ? (index % 3 ? 'dust' : 'sparkle')
+          : (type === 'pet' || type === 'assist') && index % 3 !== 2 ? 'heart'
+            : type === 'tap' && index % 2 === 0 ? 'star' : 'sparkle';
+        particle.size = (particle.shape === 'heart' ? 5.5 + Math.random() * 3
+          : particle.shape === 'dust' ? 2.5 + Math.random() * 2 + 2 * impact : 3.5 + Math.random() * 3.5) * safeScale;
+      }
+      particle.color = recipe.colors[index % recipe.colors.length];
+      if (count === countLimit) break;
     }
     if (!count) return false;
     lastBurst[type] = time; lastAnyBurst = time; lastType = type; emitted += count; bursts++;

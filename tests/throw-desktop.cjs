@@ -105,6 +105,8 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
         assert.ok(releaseSpeed > expectedSpeed * .35 && releaseSpeed < expectedSpeed * 1.8 + 50,
           `Native sampling retains a plausible gesture speed: ${releaseSpeed} vs ${expectedSpeed}`);
         if (direction.y < 0) {
+          assert.ok(await page.evaluate(() => window.petFrames.some(f => f.mode === 'fall' && !f.grabbedSurface)),
+            'The mouse releases its pin without switching to standing idle in flight');
           assert.ok(trajectory.some(frame => frame.y < released.world.y - 15), 'An upward throw keeps rising after mouseup');
           assert.ok(trajectory.some(frame => frame.vy < -50), 'The upward flight retains negative vertical velocity');
           await page.screenshot({ path: path.join(out, 'throw-airborne.png'), omitBackground: true });

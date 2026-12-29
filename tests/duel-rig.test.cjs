@@ -45,13 +45,49 @@ for (const id of ['229', '251']) {
     repairDuelRig(model, root, profile);
     repairDuelRig(model, root, profile);
     assert.equal(scale(profile.victory)[0], victory);
-    for (const clip of [profile.idle, profile.start, profile.attack, profile.end]) {
+    for (const clip of [profile.idle, profile.start, profile.attack, profile.end, profile.reload]) {
       assert.equal(scale(clip).length, 1);
       play(clip);
       assert.ok(weapon.scale.distanceTo(new Vector3(1, 1, 1)) < .0001, clip.name);
     }
   });
 }
+
+test('the bird still flies up on defeat without moving the camera away from Seia', async t => {
+  const {model,root,profile} = await loadRig('228',t);
+  const position = () => profile.defeat.tracks.find(t => t.name === 'bone_bird_main.position');
+  const original = position();
+  const height = track => Math.max(...track.values.filter((_,i) => i % 3 === 2));
+  repairDuelRig(model, root, profile);
+  const fitted = position();
+  assert.equal(fitted.values[2],original.values[2]);
+  assert.equal(fitted.values.at(-1),original.values.at(-1));
+  assert.ok(height(fitted) > original.values[2] && height(fitted) < height(original) * .55);
+  repairDuelRig(model, root, profile);
+  assert.equal(position(),fitted);
+});
+
+test('Kei charges and fires at the tip of the rails through recoil', async t => {
+  const {model,root,profile} = await loadRig('501',t);
+  const gun = root.getObjectByName('CH0335_Weapon');
+  const port = root.getObjectByName('fire_01');
+  const mixer = new AnimationMixer(root);
+  repairDuelRig(model,root,profile);
+  const action = mixer.clipAction(profile.attack).play();
+  const vertex = new Vector3();
+  for (const phase of [0, .32, .42]) {
+    action.time = phase * profile.attack.duration;
+    mixer.update(0);
+    root.updateMatrixWorld(true);
+    const inverse = port.parent.matrixWorld.clone().invert();
+    let front = -Infinity;
+    for (let i = 0; i < gun.geometry.attributes.position.count; i++) {
+      gun.getVertexPosition(i,vertex).applyMatrix4(gun.matrixWorld).applyMatrix4(inverse);
+      front = Math.max(front,vertex.z);
+    }
+    assert.ok(Math.abs(front - port.position.z) < .00005);
+  }
+});
 
 test('343 keeps a consistent vertical axis at idle, attack and victory', async t => {
   const {model, root, profile, play} = await loadRig('343', t);

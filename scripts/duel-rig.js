@@ -8,10 +8,49 @@ function restoreWeapon(root, profile) {
   const name = 'Bip001_Weapon.scale';
   const idle = profile.idle?.tracks.find(track => track.name === name);
   if (!idle || idle.getValueSize() !== 3 || !idle.values.every(v => Math.abs(v - 1) < .0001)) return;
-  for (const clip of [profile.start, profile.attack, profile.end]) {
+  for (const clip of [profile.start, profile.attack, profile.end, profile.reload]) {
     if (!clip || clip.tracks.some(track => track.name === name)) continue;
     clip.tracks.push(new VectorKeyframeTrack(name, [0], idle.values.slice(0, 3)));
   }
+}
+
+// The folded tripod is parked underground at 1% scale. Hold its position
+// while hidden so this prop cannot change the framing of the whole match.
+function parkTripod(clip, fraction, entering) {
+  if (!clip) return;
+  const index = clip.tracks.findIndex(t => t.name === 'bone_tripod_body1.position');
+  if (index < 0) return;
+  const original = clip.tracks[index];
+  const boundary = clip.duration * fraction;
+  const folded = original.createInterpolant().evaluate(boundary);
+  const track = original.clone();
+  for (let i = 0; i < track.times.length; i++) {
+    if (entering ? track.times[i] < boundary : track.times[i] > boundary) {
+      track.values.set(folded, i * 3);
+    }
+  }
+  clip.tracks[index] = track;
+}
+
+// Keep the ascent, then ease the bird out near the top of the shot. It
+// shares the body mesh, so even the nearly invisible tail of the motion
+// would otherwise force the camera back throughout the match.
+function fitBirdFlight(clip) {
+  if (clip?.name !== 'CH0070_Vital_Death') return;
+  const index = clip.tracks.findIndex(t => t.name === 'bone_bird_main.position');
+  if (index < 0) return;
+  const original = clip.tracks[index];
+  const height = original.values[2];
+  if (height <= 0 || original.getValueSize() !== 3) return;
+  const rise = height * .54;
+  const ceiling = height + rise;
+  if (!original.values.some((value,i) => i % 3 === 2 && value > ceiling)) return;
+  const track = original.clone();
+  for (let i = 2; i < track.values.length; i += 3) {
+    const delta = track.values[i] - height;
+    if (delta > 0) track.values[i] = height + rise * Math.tanh(delta / rise);
+  }
+  clip.tracks[index] = track;
 }
 
 // Two CH0266 clips store Bip001 in the parent's already converted Y-up
@@ -41,7 +80,20 @@ function restoreLocalPose(parent, clip) {
 // Operate on the duel's private clips before AnimationMixer binds them.
 export function repairDuelRig(model, root, profile) {
   const id = Number(model.id);
+  if (id === 228) fitBirdFlight(profile.defeat);
+  if (id === 501 && profile.attack?.name === 'CH0335_Normal_Attack_Ing') {
+    // This marker sits inside the receiver. In weapon-local space the
+    // rail tips stay at z = .00825–.00829, including during recoil.
+    const marker = root.getObjectByName('fire_01');
+    if (marker?.parent?.name === 'Bip001_Weapon' && Math.abs(marker.position.z - .003555) < .000001) {
+      marker.position.z = .00827;
+    }
+  }
   if (id === 229 || id === 251) restoreWeapon(root, profile);
+  if (id === 411) {
+    parkTripod(profile.readyStart, .28, true);
+    parkTripod(profile.readyEnd, .38, false);
+  }
   // This victory begins with a drop from far above the scene. Start the
   // landing at the normal flight height instead of shrinking the full duel.
   if (id === 500 && profile.victory?.name === 'CH0334_Victory_Start') {

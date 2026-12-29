@@ -48,6 +48,16 @@ async function captureFrames({required, kinds}) {
         if (!kinds && fx.kind === 'tank' && fx.activeShots && fx.age > .045) capture('tank-fire');
       }
       if (fx.hits > hits.length) {
+        const turn = plan.turns[fx.hits - 1];
+        const popup = document.querySelector('#damage');
+        if (popup.hidden || popup.querySelector('b').textContent !== '−' + turn.damage ||
+          popup.classList.contains('critical') !== turn.critical) {
+          return reject(Error('Damage popup and planned damage differ on hit ' + fx.hits));
+        }
+        const rect = popup.getBoundingClientRect();
+        if (rect.left < 0 || rect.right > innerWidth || rect.top < 0 || rect.bottom > innerHeight) {
+          return reject(Error('Damage popup left the battle window'));
+        }
         hits.push({kind: fx.kind, rounds: fx.shots - previousShots, hp});
         previousShots = fx.shots;
       }
@@ -103,7 +113,7 @@ async function run(left, right, required, kinds) {
     assert.deepEqual(errors, []);
     for (const name of required) assert.ok(images[name], 'Missing frame ' + name);
     for (const [i, hit] of hits.entries()) {
-      assert.equal(hit.rounds, kinds ? kinds[hit.kind].rounds : hit.kind === 'twin' ? 4 : 1, JSON.stringify(hit));
+      assert.equal(hit.rounds, kinds ? kinds[hit.kind].rounds : hit.kind === 'twin' ? 6 : 1, JSON.stringify(hit));
       const before = i ? hits[i - 1].hp : [100, 100];
       assert.equal(hit.hp.filter((hp, index) => hp < before[index]).length, 1);
     }
@@ -129,11 +139,11 @@ async function run(left, right, required, kinds) {
   }
   if (!rigs && !process.argv.includes('--all')) return;
   const pairs = rigs ? [
-    ['229','rifle',3,'251','scatter',1], ['308','pistol',1,'343','rifle',3],
-    ['382','sniper',1,'389','scatter',1]
+    ['229','rifle',4,'251','automatic',4], ['308','pistol',1,'343','rifle',1],
+    ['382','sniper',1,'389','scatter',1], ['228','pistol',2,'411','automatic',5]
   ] : [
-    ['221','tank',1,'222','water',2], ['250','pistol',1,'276','automatic',6],
-    ['330','rocket',1,'341','rifle',3], ['420','rocket',1,'499','twin',9],
+    ['221','tank',1,'222','water',2], ['250','pistol',1,'276','automatic',8],
+    ['330','rocket',1,'341','rifle',3], ['420','rocket',1,'499','twin',11],
     ['500','pulse',4,'501','rail',1]
   ];
   for (const [left, a, n, right, b, m] of pairs) {

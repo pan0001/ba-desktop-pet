@@ -16,7 +16,13 @@ function loadVoiceCatalogue(studentId) {
   const request = voiceRequest = new AbortController();
   fetch(`assets/voices/catalog.json?student=${encodeURIComponent(studentId)}`, {signal:request.signal})
     .then(response => { if (!response.ok) throw new Error('Voice catalogue unavailable'); return response.json(); })
-    .then(catalog => { if (!request.signal.aborted) { voiceCatalog = catalog; render(state); } })
+    .then(catalog => {
+      if (request.signal.aborted) return;
+      voiceCatalog = catalog;
+      // The user may be toggling effects while the catalogue is loading.
+      // Updating unrelated controls here would briefly restore stale values.
+      renderVoiceStatus(studentId);
+    })
     .catch(error => { if (error.name !== 'AbortError') console.warn('Voice catalogue unavailable', error); });
 }
 let furniturePage = 0, furnitureRenderKey = null;
@@ -253,20 +259,8 @@ function render(next) {
   for (const key of ['voiceEnabled', 'idleVoice', 'proactiveEvents']) el(key).checked = state[key];
   el('voiceLanguage').value = state.voiceLanguage; el('idleInterval').value = String(state.idleInterval);
   el('volume').value = Math.round(state.volume * 100); el('volume-label').textContent = `${Math.round(state.volume * 100)}%`;
-  el('voice-preview').disabled = !state.voiceEnabled || state.paused || state.primaryEnabled === false || state.inDuel;
-  el('initiative-preview').disabled = !state.proactiveEvents || state.paused || state.hidden || state.primaryEnabled === false || state.initiativeSupported === false || state.inDuel;
-  el('initiative-status').textContent = !state.proactiveEvents ? '开启「主动找老师」后可试试。'
-    : state.initiativeSupported === false ? '当前伙伴暂不支持主动邀约。'
-    : state.hidden ? '显示桌宠后可试试。' : state.paused ? '继续动画后可试试。' : '在桌面上等她的小邀约。';
   loadVoiceCatalogue(c.studentId);
-  const bank = voiceCatalog.students?.[c.studentId], language = bank?.languages?.[state.voiceLanguage]?.length ? state.voiceLanguage : 'jp';
-  const count = bank?.languages?.[language]?.length || 0;
-  el('voice-status').textContent = count ? `${language === 'jp' ? '日语' : '中文'} · ${count} 句日常语音${language !== state.voiceLanguage ? '（暂无中文配音）' : ''}` : bank ? '暂无可用的日常语音' : '正在读取语音…';
-  el('voice-preview').disabled ||= !count;
-  if (bank && !count) {
-    el('initiative-preview').disabled = true;
-    el('initiative-status').textContent = '暂无可用的日常语音';
-  }
+  renderVoiceStatus(c.studentId);
   const furnitureKey = [state.characterId, state.furniture, state.uiLocale].join(':');
   renderScene();
   if (furnitureKey !== furnitureRenderKey) { if (rebuild) furniturePage = 0; furnitureRenderKey = furnitureKey; renderFurniture(); }
@@ -274,6 +268,21 @@ function render(next) {
   el('show-label').textContent = state.hidden ? '显示桌宠' : '隐藏桌宠';
   if (rebuild || selectionChanged) list();
   renderCare();
+}
+function renderVoiceStatus(studentId) {
+  el('voice-preview').disabled = !state.voiceEnabled || state.paused || state.primaryEnabled === false || state.inDuel;
+  el('initiative-preview').disabled = !state.proactiveEvents || state.paused || state.hidden || state.primaryEnabled === false || state.initiativeSupported === false || state.inDuel;
+  el('initiative-status').textContent = !state.proactiveEvents ? '开启「主动找老师」后可试试。'
+    : state.initiativeSupported === false ? '当前伙伴暂不支持主动邀约。'
+    : state.hidden ? '显示桌宠后可试试。' : state.paused ? '继续动画后可试试。' : '在桌面上等她的小邀约。';
+  const bank = voiceCatalog.students?.[studentId], language = bank?.languages?.[state.voiceLanguage]?.length ? state.voiceLanguage : 'jp';
+  const count = bank?.languages?.[language]?.length || 0;
+  el('voice-status').textContent = count ? `${language === 'jp' ? '日语' : '中文'} · ${count} 句日常语音${language !== state.voiceLanguage ? '（暂无中文配音）' : ''}` : bank ? '暂无可用的日常语音' : '正在读取语音…';
+  el('voice-preview').disabled ||= !count;
+  if (bank && !count) {
+    el('initiative-preview').disabled = true;
+    el('initiative-status').textContent = '暂无可用的日常语音';
+  }
 }
 async function change(patch) {
   try { const next = await api.update(patch); if (next) render(next); el('feedback').textContent = '已保存'; }
@@ -323,6 +332,8 @@ function renderDuel(){
     }
   }
   const active=Boolean(duel.active);
+  el('duel-support').disabled = active;
+  if (active) el('duel-support').checked = duel.support;
   const selected = ['left','right'].map((side, index) => {
     const pick = el('duel-' + side), style = el('style-' + side);
     pick.disabled = style.disabled = active;
@@ -355,7 +366,7 @@ function renderDuel(){
 for (const id of ['duel-left','duel-right','style-left','style-right']) el(id).onchange = renderDuel;
 el('duel-start').onclick=async()=>{
   el('duel-start').disabled=true;
-  try{const result=await api.scene('duel-start',{actorIds:[el('duel-left').value,el('duel-right').value],styles:[el('style-left').value,el('style-right').value]});
+  try{const result=await api.scene('duel-start',{actorIds:[el('duel-left').value,el('duel-right').value],styles:[el('style-left').value,el('style-right').value],support:el('duel-support').checked});
     if(!result?.ok){renderDuel();el('duel-message').textContent=tr(result?.message||'对战加载失败，学生已返回桌面');}
   }catch{renderDuel();el('duel-message').textContent=tr('对战加载失败，学生已返回桌面');}
 };

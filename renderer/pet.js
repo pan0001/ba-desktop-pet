@@ -148,9 +148,9 @@ function syncEffects() {
 reducedEffects.addEventListener('change', syncPause);
 function visibilityChanged() { syncEffects(); if (document.hidden) initiatives.cancel('hidden'); }
 document.addEventListener('visibilitychange', visibilityChanged);
-function sparkle(type, point = headPoint) {
+function sparkle(type, point = headPoint, motion) {
   if (!point || !current || current.paused || suspended || current.hidden) return;
-  effects.burst(type, { ...point, scale: current.size / 360 });
+  effects.burst(type, { ...point, scale: current.size / 360, vx: motion?.vx, vy: motion?.vy });
 }
 function express(kind, priority = 1, duration = 1600) {
   if (!headPoint || !current || current.paused || suspended || current.hidden) return;
@@ -370,8 +370,7 @@ function finishPointer(allowThrow = false) {
   if (nativeGrabStarted) api.dragEnd(allowThrow === true && dragged);
   nativeGrabStarted = false; stage.dataset.drag = 'false';
   viewer?.releaseGrab();
-  if (dragged) viewer?.rest();
-  else if (viewer) api.animation(viewer.diagnostics().mode);
+  if (!dragged && viewer) api.animation(viewer.diagnostics().mode);
 }
 stage.addEventListener('pointerdown', event => {
   if (event.button !== 0 || !region(event.clientX, event.clientY, true)) return;
@@ -419,8 +418,14 @@ api.onCare?.(showCare);
 api.onInitiativeCancel(value => { if (initiatives.diagnostics().id === value.id) initiatives.cancel(value.reason); });
 api.onMotion(value => {
   if (value.reaction || value.dragging || ['fall', 'held'].includes(value.mode)) initiatives.cancel('motion');
-  if (latestMotion.mode === 'fall' && value.platform) sparkle('landing', footPoint);
-  if (value.thrown && !latestMotion.thrown) express('sweat_2', 4, 2000);
+  if (latestMotion.mode === 'fall' && value.platform) sparkle('landing', footPoint, latestMotion);
+  if (value.thrown && !latestMotion.thrown) {
+    const center = headPoint && footPoint
+      ? { x: (headPoint.x + footPoint.x) / 2, y: (headPoint.y + footPoint.y) / 2 }
+      : interactionPoint || headPoint;
+    sparkle('throw', center, value);
+    express('sweat_2', 4, 2000);
+  }
   if (value.reaction?.phase === 'help' && latestMotion.reaction?.phase !== 'help') { voice.stop(); express('anxiety', 5, 2400); }
   if (value.mode === 'fall' && stage.dataset.furniture && stage.dataset.furniture !== 'none') { viewer?.setFurniture('none'); void api.update({ furniture: 'none' }); }
   latestMotion = value; viewer?.setMotion(value);
@@ -432,7 +437,8 @@ api.onMotion(value => {
 });
 api.onDrag(value => {
   if (value) { if (pointer !== null && !dragged) { dragged = true; stage.dataset.drag = 'true'; beginHold(); } }
-  else { if (pointer !== null) finishPointer(); else if (stage.dataset.mode === 'held') viewer?.rest(); }
+  else if (pointer !== null) finishPointer();
+  else if (viewer?.diagnostics().mode === 'held') viewer.releaseGrab();
 });
 api.onAction(action => {
   if (action === 'interact') interact();

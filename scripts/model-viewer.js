@@ -142,10 +142,20 @@ export function createModelAnimationPlayer(mixer, clips, onChange = () => {}, on
     start: resting,
     react: () => { if (reactionId !== null) return false; if (!choices.reaction) return resting(); mode = 'interaction'; return play(choices.reaction, true, rest); },
     pickUp: () => { if (!choices.pickup) return false; mode = 'interaction'; return play(choices.pickup, true, rest); },
-    hold: () => { reactionId = null; mode = 'held'; return play(choices.pickup || rest, true); },
+    hold: () => { reactionId = null; mode = 'held'; return play(choices.pickup || rest, !!choices.pickup); },
+    releaseHold(airborne) {
+      if (mode !== 'held') return;
+      // Keep the current pose and its playback time after releasing the
+      // mouse. The ground contact, not mouseup, starts the next blend.
+      if (airborne) mode = 'fall';
+      else resting();
+    },
     rest: resting,
-    landing(value) {
-      if (!value) { if (reactionId !== null) resting(); return; }
+    landing(value, airborne = false) {
+      if (!value) {
+        if (reactionId !== null || (mode === 'fall' && !airborne)) resting();
+        return;
+      }
       if (value.id === lastReactionId && reactionId === null) return;
       if (value.id === reactionId) { if (value.phase === 'rise' && mode === 'help') rise(); return; }
       lastReactionId = value.id;
@@ -909,13 +919,23 @@ export async function mount(container, model, options = {}) {
       setFurniture,
       prepareGrab,
       hold: () => { geometryRevision++; secondary?.restore(); pin = grabCandidate; grabbedSurface = pin?.material || null; secondary?.setGrabbed(Boolean(pin)); return animationPlayer.hold(); },
-      releaseGrab,
+      releaseGrab() {
+        releaseGrab();
+        animationPlayer.releaseHold(motion.dragging || motion.mode === 'fall');
+      },
       rest: () => { geometryRevision++; releaseGrab(); secondary?.restore(); return animationPlayer.rest(); },
       greet: () => { geometryRevision++; mouthMotion?.smile(); secondary?.restore(); return animationPlayer.react(); },
       closeMouth: () => { mouthMotion?.close(); render(); },
       // Only a local pointer release cancels the pin. Motion IPC can describe a
       // frame sampled before pointerdown and must not detach a newer grab.
-      setMotion(value) { motion = value; secondary?.input(value); if (!pin) { geometryRevision++; animationPlayer?.landing(value.reaction); } },
+      setMotion(value) {
+        motion = value;
+        secondary?.input(value);
+        if (!pin) {
+          geometryRevision++;
+          animationPlayer?.landing(value.reaction, value.dragging || value.mode === 'fall');
+        }
+      },
       setPhysics(value) { geometryRevision++; secondary?.setEnabled(value); },
       diagnostics: () => ({ time: animationPlayer.getTime(), duration: animationPlayer.getDuration(), mode: animationPlayer.getMode(), furniture: furnitureProp?.diagnostics() || null, mouth: mouthMotion?.diagnostics(), ...secondary?.diagnostics() }),
       advanceForReview(seconds) {

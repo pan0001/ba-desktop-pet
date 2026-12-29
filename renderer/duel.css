@@ -1,18 +1,167 @@
-html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent;font:14px 'Segoe UI','Microsoft YaHei',sans-serif;color:#284968;user-select:none}
-header{height:100px;box-sizing:border-box;margin:8px 24px 0;display:grid;grid-template-columns:1fr 210px 1fr;gap:24px;align-items:center;padding:10px 20px;border-radius:12px;background:linear-gradient(110deg,#f5fcffff,#edf9fff5);box-shadow:0 3px 12px #17477a25;-webkit-app-region:drag}
-.fighter{display:grid;gap:5px}.fighter b{font-size:18px}.fighter span{font-size:12px}.right{text-align:right}
-progress{width:100%;height:12px;appearance:none}progress::-webkit-progress-bar{background:#cddde8;border-radius:10px}progress::-webkit-progress-value{background:#51c8ea;border-radius:10px}.right progress::-webkit-progress-value{background:#ee9cbd}
-.center{text-align:center}.center p{margin:5px 0;font-size:12px;min-height:16px}button{border:0;border-radius:4px;background:#f8e853;color:#284968;padding:6px 20px;cursor:pointer;font-weight:bold;-webkit-app-region:no-drag}button:focus-visible{outline:2px solid #007eae}
-#stage{height:calc(100% - 108px);width:100%}canvas{display:block}
-.fighter { min-width:0; }
-.fighter b,.center p { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.detail { display:flex; align-items:baseline; justify-content:space-between; gap:6px; font-variant-numeric:tabular-nums; }
-.right .detail { flex-direction:row-reverse; }
-.detail strong { font-size:13px; color:#217399; }
-.detail .critical { color:#b4510c; }
-.detail .reward { color:#b93b72; }
-@media (max-width:720px) {
-  header { grid-template-columns:minmax(0,1fr) 132px minmax(0,1fr); padding:8px; margin-inline:6px; gap:8px; }
-  .fighter b { font-size:14px; }
-  .detail { flex-wrap:wrap; gap:2px; }
+* { box-sizing:border-box; }
+body {
+  margin:0;
+  height:100vh;
+  overflow:hidden;
+  color:#f5fcff;
+  font:14px "Segoe UI","Microsoft YaHei",sans-serif;
+  font-variant-numeric:tabular-nums;
+  user-select:none;
+}
+header {
+  display:flex;
+  align-items:center;
+  gap:14px;
+  width:min(94%, 450px);
+  height:44px;
+  margin:8px auto 0;
+  padding:5px 6px 5px 16px;
+  border:1px solid #ffffff4a;
+  border-radius:12px;
+  background:linear-gradient(110deg,#1c405deb,#162c47f5);
+  box-shadow:0 3px 12px #07182842;
+  -webkit-app-region:drag;
+}
+header b { color:#99edff; white-space:nowrap; }
+#status {
+  flex:1;
+  min-width:0;
+  font-size:13px;
+  text-align:center;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  overflow:hidden;
+}
+button {
+  border:0;
+  border-radius:7px;
+  background:#ffeb67;
+  color:#223b56;
+  font:inherit;
+  font-weight:700;
+  font-size:13px;
+  padding:6px 14px;
+  white-space:nowrap;
+  cursor:pointer;
+  -webkit-app-region:no-drag;
+}
+button:hover { background:#fff39c; }
+button:focus-visible { outline:2px solid #8edfff; }
+#stage { position:relative; height:calc(100% - 52px); overflow:hidden; }
+canvas { display:block; }
+.fighter {
+  --team:#5de2ff;
+  position:absolute;
+  transform:translate(-50%,-100%);
+  width:clamp(132px,23%,208px);
+  padding:5px 10px 9px;
+  background:linear-gradient(108deg,#162f49f5,#233952ed);
+  border:1px solid #ffffff50;
+  border-radius:9px;
+  box-shadow:0 3px 8px #09182840;
+  pointer-events:none;
+}
+#fighter-1 { --team:#ff94b8; }
+.label { display:flex; gap:7px; align-items:baseline; justify-content:space-between; }
+.label b, .fighter strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.label b { font-size:14px; line-height:20px; }
+.label span { font-size:12px; white-space:nowrap; }
+.track {
+  position:relative;
+  height:8px;
+  margin-top:4px;
+  border-radius:3px;
+  transform:skew(-12deg);
+  overflow:hidden;
+  background:#091932;
+}
+.track i, progress, .track::after { position:absolute; inset:0; width:100%; height:100%; }
+.track i { background:#ffe479; transform-origin:left; }
+.track::after {
+  content:"";
+  background:repeating-linear-gradient(90deg,transparent 0 calc(20% - 1px),#1027477a calc(20% - 1px) 20%);
+}
+progress { appearance:none; }
+progress::-webkit-progress-bar { background:transparent; }
+progress::-webkit-progress-value { background:var(--team); }
+.fighter strong {
+  display:block;
+  position:absolute;
+  right:10px;
+  top:100%;
+  max-width:95%;
+  padding:1px 9px 3px;
+  border-radius:0 0 6px 6px;
+  background:#182f48f2;
+  font-size:11px;
+  line-height:15px;
+  color:var(--team);
+}
+.fighter strong:empty { display:none; }
+.fighter .critical, .fighter .reload { color:#ffdf74; }
+.fighter .healing { color:#96ffca; }
+.fighter .reward { color:#ffcaed; }
+.popup {
+  position:absolute;
+  pointer-events:none;
+  width:max-content;
+  text-align:center;
+  z-index:1;
+  filter:drop-shadow(0 3px 0 #101e39b3);
+  transform:translate(-50%,-50%);
+}
+.popup b {
+  display:block;
+  font:italic 1000 clamp(32px,5.2vw,52px)/1 "Arial Black","Segoe UI",sans-serif;
+  letter-spacing:-.05em;
+  paint-order:stroke fill;
+  -webkit-text-stroke:5px #203047;
+  color:white;
+}
+.popup span { display:none; }
+.fighter .shield {
+  position:absolute;
+  top:-9px;
+  left:-6px;
+  transform:translateY(-55%);
+  padding:1px 7px;
+  background:#244783;
+  color:#e5fbff;
+  border:1px solid #96e9ff;
+  border-radius:5px;
+  font-size:11px;
+  font-weight:700;
+}
+.popup.heal { --banner:#087358; --border:#8affce; }
+.popup.heal b { color:#96ffca; -webkit-text-stroke-color:#114337; }
+.popup.resist b, .popup.block b { color:#8ce9ff; }
+.popup.evade, .popup.immune { --tag-size:19px; }
+.popup.weak { --banner:#ad3443; --border:#ffc1a5; }
+.popup.weak b { color:#ffad86; }
+.popup.critical { --banner:linear-gradient(115deg,#e84e2e,#ff8c20); --border:#ffed8d; }
+.popup.critical b {
+  color:#ffe868;
+  font-size:clamp(40px,6vw,62px);
+  -webkit-text-stroke-color:#702f24;
+}
+.popup span:not(:empty) {
+  display:inline-block;
+  transform:rotate(-6deg) skew(-9deg);
+  padding:1px 12px;
+  margin-bottom:-2px;
+  color:white;
+  font-size:var(--tag-size,14px);
+  font-weight:900;
+  letter-spacing:.05em;
+  background:var(--banner,#255984);
+  border:2px solid var(--border,#b2eaff);
+  border-radius:5px;
+  text-shadow:0 1px 2px #001f3b;
+}
+@media (max-width:600px) {
+  header { gap:5px; padding-left:9px; }
+  header b, #status, button, .label b { font-size:12px; }
+  button { padding:6px 9px; }
+  .fighter { padding-inline:6px; width:min(42%,155px); }
+  .label span { font-size:10px; }
 }

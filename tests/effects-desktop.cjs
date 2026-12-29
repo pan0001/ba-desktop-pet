@@ -180,8 +180,17 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
     const settings = await opened;
     await settings.waitForSelector('#effectsEnabled:checked', { state: 'attached' });
     assert.equal(await settings.locator('#effectsEnabled').isChecked(), true);
+    await settings.evaluate(() => {
+      window.effectsChanges = [];
+      document.querySelector('#effectsEnabled').addEventListener('change', () => {
+        window.pet.onState(state => window.effectsChanges.push(state.effectsEnabled));
+      }, {once:true, capture:true});
+    });
     await settings.locator('#effectsEnabled').uncheck();
     await page.waitForFunction(() => !window.petCompanionTest.effects().enabled);
+    await settings.waitForFunction(() => window.effectsChanges.includes(false));
+    assert.ok(await settings.evaluate(() => window.effectsChanges.every(value => value === false)),
+      'Updating care time must not briefly restore the old effects switch');
     results.push({ settingsToggleWorks: true });
     assert.deepEqual(errors, []);
     fs.writeFileSync(path.join(out, reportName), JSON.stringify({ passed: true, packaged: Boolean(executablePath), results, errors }, null, 2));

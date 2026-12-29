@@ -93,14 +93,17 @@ function configureWorld() {
   const companion = care?.activity(settings.characterId);
   world.configure({ ...settings, roaming: settings.roaming && settings.furniture === 'none' && !initiativeHold && !companion?.resting && (companion?.energy ?? 100) > 20 });
 }
-function settleCare(seconds) {
+function settleCare(seconds, { deferPublish = false } = {}) {
   if (!care || !settings) return;
   const now = Date.now(), elapsed = seconds ?? (lastCareTick ? (now - lastCareTick) / 1000 : 0);
   lastCareTick = now;
   // Discard long timer gaps (sleep or a blocked process), never credit offline time.
   const result = care.tick(settings.characterId, { active: careActive(), seconds: elapsed >= 0 && elapsed <= 60 ? elapsed : 0 });
   const otherChanged = desktopScene?.careTick(elapsed >= 0 && elapsed <= 60 ? elapsed : 0);
-  if (result.changed || otherChanged) { saveCare(); configureWorld(); publish(); }
+  if (result.changed || otherChanged) {
+    saveCare();
+    if (!deferPublish) { configureWorld(); publish(); }
+  }
   if (result.event) send(petWindow, 'pet:care-event', { ...result.event, action: 'companionship', characterId: settings.characterId, care: care.snapshot(settings.characterId) });
 }
 function careAction(action, characterId = settings.characterId) {
@@ -375,11 +378,13 @@ function registerIPC() {
   });
   handle('pet:update', (event, patch) => {
     if (!isOwn(event) || !patch || typeof patch !== 'object') return null;
-    settleCare();
     const allowed = {};
     for (const key of ['characterId', 'size', 'alwaysOnTop', 'paused', 'physics', 'roaming', 'windowWalking', 'voiceEnabled', 'voiceLanguage', 'volume', 'idleVoice', 'idleInterval', 'furniture', 'effectsEnabled', 'proactiveEvents', 'checkUpdatesAutomatically', 'uiLocale', 'languageConfigured']) if (Object.hasOwn(patch, key)) allowed[key] = patch[key];
     if (allowed.characterId && allowed.characterId !== settings.characterId) allowed.furniture = 'none';
     if (allowed.characterId && resourceService && !resourceService.available('characters',allowed.characterId)) return event.sender === settingsWindow?.webContents ? settingsState() : state();
+    // Account for time under the previous settings, but publish only the
+    // final state below. A partial update can flip a just-clicked switch back.
+    settleCare(undefined, { deferPublish: true });
     const previous = settings;
     if (['characterId','size','furniture'].some(key => Object.hasOwn(allowed,key) && allowed[key] !== settings[key])) desktopScene?.release('primary');
     settings = sanitizeSettings({ ...settings, ...allowed }, characters.map(c => c.id));
@@ -447,7 +452,7 @@ function registerIPC() {
     world.width = bounds.width; world.height = bounds.height; world.geometry(value); geometryReady = true; environment();
   });
   on('pet:animation', (event, mode) => {
-    if (!isPet(event) || !['idle', 'walk', 'held', 'intro', 'interaction', 'landing', 'recovering', 'help', 'furniture'].includes(mode)) return;
+    if (!isPet(event) || !['idle', 'walk', 'held', 'fall', 'intro', 'interaction', 'landing', 'recovering', 'help', 'furniture'].includes(mode)) return;
     world.configure({ busy: !['idle', 'walk'].includes(mode) });
     if (mode === 'interaction') world.interact();
   });

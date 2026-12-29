@@ -20,8 +20,10 @@ test('duel tracer and optional projectile share flight time, trajectory and a st
       assert.deepEqual(sparks.diagnostics().head, midpoint.toArray());
       assert.equal(midpoint.y, arched ? 2.15 : 1.25);
       assert.equal(sparks.diagnostics().visible, true);
-      sparks.hit(new Vector3(4, 2, 0), {actor: 0, at: duration});
+      const impact = sparks.hit(new Vector3(4, 2, 0), {actor: 0, at: duration});
       sparks.update(duration);
+      assert.deepEqual(impact.toArray(), to.toArray(), 'HUD uses the same endpoint as the projectile');
+      assert.deepEqual(sparks.diagnostics().head, impact.toArray());
       assert.deepEqual(sparks.diagnostics().to, to.toArray());
       sparks.update(duration + .4);
       assert.equal(sparks.diagnostics().visible, false);
@@ -29,6 +31,47 @@ test('duel tracer and optional projectile share flight time, trajectory and a st
   }
   sparks.hit(from, {actor: 1, at: 1});
   assert.deepEqual(sparks.diagnostics().to, from.toArray(), 'a direct hit uses the target bone');
+  sparks.dispose();
+});
+
+test('recoil moves the muzzle flash while the bullet continues from its release point', async () => {
+  const {createDuelEffects} = await effects;
+  const {Scene, Vector3, Object3D} = await three;
+  const scene = new Scene(), sparks = createDuelEffects(scene);
+  const barrel = new Object3D();
+  const from = new Vector3(-2, 1, 0), to = new Vector3(2, 1, 0);
+  barrel.position.copy(from);
+  sparks.launch(from, to, {actor: 0, kind: 'rifle', at: 0, duration: .16}, false, false, null, barrel);
+  const positions = scene.children[0].geometry.attributes.position;
+  sparks.update(.04);
+  const first = positions.getX(0);
+  barrel.position.x -= .25;
+  sparks.update(.04);
+  assert.ok(Math.abs(positions.getX(0) - first + .25) < .00001);
+  assert.deepEqual(sparks.diagnostics().head, [-1, 1, 0]);
+  assert.deepEqual(sparks.diagnostics().from, from.toArray());
+  barrel.position.x = NaN;
+  sparks.update(.04);
+  assert.equal(positions.getX(0), first, 'an invalid bone falls back to the release point');
+  assert.ok(positions.array.every(Number.isFinite));
+  sparks.dispose();
+});
+
+test('a rail impact retains its path briefly even when the last flight frame was skipped', async () => {
+  const {createDuelEffects} = await effects;
+  const {Scene, Vector3} = await three;
+  const {BEAM} = await import('../scripts/duel-sprites.js');
+  const scene = new Scene(), sparks = createDuelEffects(scene);
+  const mesh = scene.children[0];
+  const hasBeam = () => mesh.geometry.attributes.shape.array.subarray(0, sparks.diagnostics().quads * 4).includes(BEAM);
+  const from = new Vector3(2, 1, 0), to = new Vector3(-2, 1, 0);
+  sparks.launch(from, to, {actor: 1, kind: 'rail', at: 0, duration: .16}, false, false);
+  sparks.hit(to, {actor: 1, at: .16});
+  sparks.update(.2);
+  assert.equal(hasBeam(), true);
+  assert.equal(sparks.diagnostics().activeShots, 0);
+  sparks.update(.3);
+  assert.equal(hasBeam(), false);
   sparks.dispose();
 });
 
@@ -68,6 +111,29 @@ test('duel effects reuse one bounded batch, render critical hits and release all
   assert.equal(scene.children.length, 0);
   assert.equal(geometryDisposals, 1);
   assert.equal(materialDisposals, 1);
+});
+
+test('a miss leaves no hit spark, immunity shows just the shield and healing expires', async () => {
+  const {createDuelEffects} = await effects;
+  const {Scene,Vector3} = await three;
+  const sparks = createDuelEffects(new Scene());
+  const from = new Vector3(-2, 1, 0), to = new Vector3(2, 1, 0);
+  for (const [i, outcome] of ['evade','immune','block'].entries()) {
+    const shot = {actor:0,kind:'pistol',at:i,duration:.16,outcome};
+    sparks.launch(from,to,shot,false,false);
+    sparks.hit(to,{...shot,at:i+.16});
+    sparks.update(i+.43);
+    const {quads} = sparks.diagnostics();
+    if (outcome === 'evade') assert.equal(quads,0);
+    if (outcome === 'immune') assert.equal(quads,3);
+    if (outcome === 'block') assert.ok(quads>3);
+  }
+  sparks.heal(from,3);
+  sparks.update(3.2);
+  assert.ok(sparks.diagnostics().visible);
+  sparks.update(3.8);
+  assert.equal(sparks.diagnostics().visible,false);
+  sparks.dispose();
 });
 
 test('a corrupt optional projectile falls back, and a valid projectile frees its image once', async t => {

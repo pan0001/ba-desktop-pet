@@ -46,8 +46,14 @@ const root=path.resolve(__dirname,'..'),output=path.join(root,'test-results/duel
   assert.ok(sizes[1] < sizes[0] / 20);
   await settings.locator('#style-left').selectOption('burst');
   assert.match(await settings.locator('#stats-left').innerText(), /30%/);
+  assert.equal(await settings.locator('#duel-support').isChecked(), false);
+  await settings.locator('#duel-support').check();
   for (const page of [pet, neru]) await page.evaluate(() => { window.originalCanvas = document.querySelector('#stage canvas'); });
   let duel=await start();
+  const plan=await duel.evaluate(async () => (await window.pet.getState()).plan);
+  assert.ok(plan.support);
+  assert.equal(await duel.locator('.shield:visible').count(), 2);
+  assert.ok(await settings.locator('#duel-support').isDisabled());
   await settings.waitForSelector('#interact:disabled', {state:'attached'});
   await settings.evaluate(() => window.pet.command('interact'));
   assert.equal((await duel.evaluate(() => window.pet.scene('duel-result'))).ok, false);
@@ -60,13 +66,25 @@ const root=path.resolve(__dirname,'..'),output=path.join(root,'test-results/duel
   const diagnostics=await duel.evaluate(()=>window.duelTest.diagnostics());
   assert.ok(diagnostics.effects.hits >= 1);
   assert.ok(diagnostics.actors.some(a=>a.clip.includes('Attack')));
+  assert.equal(await duel.locator('.shield:visible').count(), 1);
+  await duel.waitForTimeout(120);
   await duel.screenshot({path:path.join(output,'combat.png')});
   const bounds=await duel.locator('#stage').boundingBox();
   for(const a of diagnostics.actors){assert.ok(a.bounds.min.x>=0&&a.bounds.max.x<=bounds.width);assert.ok(a.bounds.min.y<=bounds.height&&a.bounds.max.y>=0);}
+  await duel.waitForSelector('#damage.' + plan.turns[2].outcome + ':visible',{timeout:20000});
+  await duel.waitForTimeout(120);
+  await duel.screenshot({path:path.join(output,'defense.png')});
+  await duel.waitForSelector('#heal:visible',{timeout:20000});
+  assert.equal(await duel.locator('#heal b').textContent(),'+6');
+  assert.deepEqual(await duel.locator('progress').evaluateAll(bars => bars.map(b => b.value)),plan.turns[4].hp);
+  await duel.waitForTimeout(120);
+  await duel.screenshot({path:path.join(output,'heal.png')});
+  assert.match(await duel.locator('.reload').first().innerText(), /治疗 \+6 · 换弹中/);
   await duel.waitForFunction(()=>Array.from(document.querySelectorAll('progress')).some(e=>e.value===0),null,{timeout:60000});
   await duel.waitForFunction(()=>document.getElementById('status').textContent.includes('获胜'),null,{timeout:5000});
   await duel.waitForSelector('#extra-0.reward');
   assert.equal((await duel.evaluate(() => window.pet.scene('duel-result'))).ok, false);
+  assert.deepEqual(await duel.locator('progress').evaluateAll(bars => bars.map(b => b.value)),plan.turns.at(-1).hp);
   await duel.waitForTimeout(1200);await duel.screenshot({path:path.join(output,'result.png')});
   await settings.waitForFunction(()=>document.getElementById('duel-stop').hidden,null,{timeout:10000});
   await checkRestored();
@@ -78,6 +96,7 @@ const root=path.resolve(__dirname,'..'),output=path.join(root,'test-results/duel
   await settings.waitForSelector('#care-duel-matches:has-text("1")');
   assert.equal(await settings.locator('#care-duel-remaining').textContent(), '2');
   await settings.locator('#tab-buddy').click();
+  await settings.locator('#duel-support').uncheck();
   assert.equal(await main(m=>m.testScene().actors().filter(a=>a.win.isVisible()).length),2);
   duel=await start();await duel.locator('#stop').click();
   await settings.waitForFunction(()=>document.getElementById('duel-stop').hidden);
